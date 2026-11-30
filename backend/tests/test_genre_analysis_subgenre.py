@@ -299,3 +299,199 @@ async def test_ai_tool_separates_confident_from_unsure(monkeypatch):
 
     payload = json.loads(await ai_tools.analisar_playlist_json("tok", "p-ia"))
     assert payload["subgeneros"] == [{"subgenero": "full-on", "faixas_confiantes": 1, "faixas_incertas": 2}]
+
+
+# ── selo: a análise nova usa o guardado, sem pedir à rede ──────────────────
+
+
+def _sem_rede_de_selo(monkeypatch):
+    from app import deezer_client
+
+    async def proibido(*args, **kwargs):
+        raise AssertionError("análise nova não pede selo à rede")
+
+    monkeypatch.setattr(deezer_client, "get_label_for_track", proibido)
+    monkeypatch.setattr(deezer_client, "get_track_label", proibido)
+    monkeypatch.setattr(deezer_client, "_album_label", proibido)
+
+
+async def test_new_analysis_uses_stored_label_without_network(monkeypatch):
+    _install(monkeypatch, track=[Tag("forest psy", 80.0)])
+    _sem_rede_de_selo(monkeypatch)
+    evidence_store.put(evidence_store.TrackEvidence("t1", deezer_id=7, label="Parvati Records", label_checked_at=1.0))
+
+    analysis = await genre_analysis.build_playlist_analysis("tok", "p1")
+
+    track = analysis.tracks[0]
+    assert track.subgenre == "forest psy"
+    assert any(e.source == "label" for e in track.subgenre_evidence)
+    # Guardar a evidência nova não apaga o selo.
+    assert evidence_store.get_many(["t1"])["t1"].label == "Parvati Records"
+
+
+async def test_new_analysis_label_alone_is_unsure_lean(monkeypatch):
+    _install(monkeypatch)  # artista só "psytrance"
+    _sem_rede_de_selo(monkeypatch)
+    evidence_store.put(evidence_store.TrackEvidence("t1", label="Suntrip Records", label_checked_at=1.0))
+
+    analysis = await genre_analysis.build_playlist_analysis("tok", "p1", include_audio=False)
+
+    track = analysis.tracks[0]
+    assert track.subgenre_lean == "goa trance" and track.subgenre_unsure is True
+
+
+async def test_add_audio_keeps_stored_label(monkeypatch):
+    _install(monkeypatch)  # artista só "psytrance": sem voto de subgênero
+    _sem_rede_de_selo(monkeypatch)
+    analysis = await genre_analysis.build_playlist_analysis("tok", "p1", include_audio=False)
+    assert analysis.tracks[0].subgenre_blend == []
+    # O job de enriquecimento guardou o selo enquanto isso.
+    evidence_store.put(evidence_store.TrackEvidence("t1", label="Suntrip Records", label_checked_at=1.0))
+
+    async def deezer_many(client, pairs):
+        return [{"deezer_id": 9, "bpm": None, "preview_url": None, "deezer_url": "u"} for _ in pairs]
+
+    monkeypatch.setattr(genre_analysis, "get_deezer_many", deezer_many)
+    completed = await genre_analysis.add_audio(analysis)
+    assert completed.tracks[0].subgenre_lean == "goa trance"
+    assert any(e.source == "label" for e in completed.tracks[0].subgenre_evidence)
+
+
+# ── página da faixa: o selo ─────────────────────────────────────────────────
+
+
+async def _detalhe_com_selo(monkeypatch, track_id, deezer, selo_da_rede, chamadas, opcoes=None):
+    from app import enrichment_store, tracks
+    from app.cache import track_detail_cache
+
+    async def fake_parallel(client, artist, title, duration):
+        return deezer, [Tag("forest psy", 80.0)], [Tag("psytrance", 100.0)]
+
+    async def fake_label(client, deezer_id, **kwargs):
+        chamadas.append(deezer_id)
+        if opcoes is not None:
+            opcoes.append(kwargs)
+        return selo_da_rede
+
+    monkeypatch.setattr(tracks, "_buscar_em_paralelo", fake_parallel)
+    monkeypatch.setattr(tracks, "get_label_for_track", fake_label)
+    enrichment_store.put_spotify_tracks(
+        [{"id": track_id, "name": "X", "duration_ms": 1, "album": {}, "artists": [{"name": "A"}]}]
+    )
+    track_detail_cache.pop(track_id, None)
+    return await tracks.build_track_detail("tok", track_id)
+
+
+async def test_track_detail_fetches_missing_label_once_and_exposes_info(monkeypatch):
+    evidence_store.put(evidence_store.TrackEvidence("t30", deezer_id=11, deezer_checked_at=1.0))
+    chamadas: list = []
+
+    detail = await _detalhe_com_selo(monkeypatch, "t30", None, "Parvati Records", chamadas)
+
+    assert chamadas == [11]
+    assert detail.label == "Parvati Records"
+    assert detail.label_info.name == "Parvati Records"
+    assert detail.label_info.nota and detail.label_info.fonte.startswith("http")
+    assert [(s.label, s.share) for s in detail.label_info.shares] == [("forest psy", 1.0)]
+    assert any(e.source == "label" for e in detail.subgenre_evidence)
+    ev = evidence_store.get_many(["t30"])["t30"]
+    assert ev.label == "Parvati Records" and ev.label_checked_at is not None
+
+    # Segunda visita (sem cache em memória): o selo já está guardado.
+    await _detalhe_com_selo(monkeypatch, "t30", None, "Parvati Records", chamadas)
+    assert chamadas == [11]
+
+
+async def test_track_detail_uses_fresh_deezer_id_for_label(monkeypatch):
+    deezer = {"deezer_id": 42, "bpm": None, "preview_url": None, "deezer_url": None, "confianca": "alta"}
+    chamadas: list = []
+    detail = await _detalhe_com_selo(monkeypatch, "t31", deezer, "Kontor Records", chamadas)
+
+    assert chamadas == [42]
+    assert detail.label == "Kontor Records" and detail.label_info is None
+    assert evidence_store.get_many(["t31"])["t31"].label == "Kontor Records"
+
+
+async def test_track_detail_label_failure_stores_nothing(monkeypatch):
+    evidence_store.put(evidence_store.TrackEvidence("t32", deezer_id=12, deezer_checked_at=1.0))
+    chamadas: list = []
+    detail = await _detalhe_com_selo(monkeypatch, "t32", None, None, chamadas)
+
+    assert chamadas == [12] and detail.label is None and detail.label_info is None
+    ev = evidence_store.get_many(["t32"])["t32"]
+    assert ev.label is None and ev.label_checked_at is None
+
+
+async def test_track_detail_without_deezer_match_does_not_ask_label(monkeypatch):
+    deezer = {"deezer_id": 5, "bpm": None, "preview_url": None, "deezer_url": None, "confianca": "aproximada"}
+    chamadas: list = []
+    await _detalhe_com_selo(monkeypatch, "t33", deezer, "Parvati Records", chamadas)
+    assert chamadas == []
+
+
+async def test_track_detail_refetches_label_when_alta_id_differs(monkeypatch):
+    # Selo guardado de outro match: o desta visita (alta) é outra gravação.
+    evidence_store.put(evidence_store.TrackEvidence(
+        "t34", deezer_id=11, deezer_checked_at=1.0, label="Parvati Records", label_checked_at=1.0, label_deezer_id=11
+    ))
+    deezer = {"deezer_id": 42, "bpm": None, "preview_url": None, "deezer_url": None, "confianca": "alta"}
+    chamadas: list = []
+    detail = await _detalhe_com_selo(monkeypatch, "t34", deezer, "Kontor Records", chamadas)
+
+    assert chamadas == [42] and detail.label == "Kontor Records"
+    ev = evidence_store.get_many(["t34"])["t34"]
+    assert (ev.label, ev.label_deezer_id) == ("Kontor Records", 42)
+
+
+async def test_track_detail_reuses_label_of_same_deezer_id(monkeypatch):
+    evidence_store.put(evidence_store.TrackEvidence(
+        "t35", deezer_id=42, deezer_checked_at=1.0, label="Parvati Records", label_checked_at=1.0, label_deezer_id=42
+    ))
+    deezer = {"deezer_id": 42, "bpm": None, "preview_url": None, "deezer_url": None, "confianca": "alta"}
+    chamadas: list = []
+    detail = await _detalhe_com_selo(monkeypatch, "t35", deezer, "Kontor Records", chamadas)
+    assert chamadas == [] and detail.label == "Parvati Records"
+
+
+async def test_track_detail_alta_match_passes_album_and_skips_check(monkeypatch):
+    deezer = {"deezer_id": 42, "album_id": 700, "bpm": None, "preview_url": None, "deezer_url": None,
+              "confianca": "alta"}
+    chamadas: list = []
+    opcoes: list = []
+    await _detalhe_com_selo(monkeypatch, "t36", deezer, "Kontor Records", chamadas, opcoes)
+    assert chamadas == [42]
+    assert opcoes == [{"album_id": 700, "conferir": None}]
+    assert evidence_store.get_many(["t36"])["t36"].label_deezer_id == 42
+
+
+async def test_track_detail_stored_id_is_checked_before_label(monkeypatch):
+    from app import deezer_client
+
+    # Sem match alta agora: o id guardado pode ter vindo de um match aproximado
+    # (análise de playlist), então o selo só vale se a faixa conferir.
+    evidence_store.put(evidence_store.TrackEvidence("t37", deezer_id=11, deezer_checked_at=1.0))
+    chamadas: list = []
+    opcoes: list = []
+    detail = await _detalhe_com_selo(monkeypatch, "t37", None, deezer_client.NaoConfere(), chamadas, opcoes)
+
+    assert chamadas == [11]
+    assert opcoes == [{"album_id": None, "conferir": ("A", "X", 1)}]
+    assert detail.label is None and detail.label_info is None
+    ev = evidence_store.get_many(["t37"])["t37"]
+    assert (ev.label, ev.label_deezer_id) == (None, 11) and ev.label_checked_at is not None
+
+    # Já conferido: a próxima visita não pergunta de novo.
+    await _detalhe_com_selo(monkeypatch, "t37", None, "Parvati Records", chamadas)
+    assert chamadas == [11]
+
+
+async def test_track_detail_not_cached_when_label_lookup_fails(monkeypatch):
+    from app.cache import track_detail_cache
+
+    evidence_store.put(evidence_store.TrackEvidence("t38", deezer_id=12, deezer_checked_at=1.0))
+    await _detalhe_com_selo(monkeypatch, "t38", None, None, [])
+    # Falha temporária: a próxima visita tenta o selo de novo.
+    assert "t38" not in track_detail_cache
+
+    await _detalhe_com_selo(monkeypatch, "t38", None, "Parvati Records", [])
+    assert "t38" in track_detail_cache

@@ -127,6 +127,29 @@ MIGRATIONS: list[str] = [
         updated_at        REAL NOT NULL
     );
     """,
+    # 4 — selo (gravadora) do lançamento, vindo do Deezer.
+    # Em track_evidence: label NULL = não consultado; "" = o álbum não tem selo
+    # (resposta de verdade, com label_checked_at preenchido).
+    # deezer_album_labels: cache por álbum, sem validade — o selo de um
+    # lançamento não muda, e um álbum buscado serve todas as faixas dele.
+    """
+    ALTER TABLE track_evidence ADD COLUMN label TEXT;
+    ALTER TABLE track_evidence ADD COLUMN label_checked_at REAL;
+
+    CREATE TABLE deezer_album_labels (
+        album_id   INTEGER PRIMARY KEY,
+        label      TEXT NOT NULL,
+        fetched_at REAL NOT NULL
+    );
+    """,
+    # 5 — de que correspondência do Deezer veio o selo guardado. Um selo é de
+    # um lançamento: se o deezer_id da faixa mudar, o selo antigo não vale.
+    # label_checked_at preenchido com label NULL = consultado, mas o match não
+    # conferiu (podia ser outra gravação): sem selo, e sem perguntar de novo
+    # enquanto o deezer_id for o mesmo.
+    """
+    ALTER TABLE track_evidence ADD COLUMN label_deezer_id INTEGER;
+    """,
 ]
 
 _lock = threading.RLock()
