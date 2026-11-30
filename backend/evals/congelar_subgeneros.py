@@ -67,7 +67,8 @@ CABECALHO = """\
 # Formato: id, faixa, referencia, subgenero, artista (tags do artista),
 # faixa_tags (tags da faixa), bpm (null = Deezer sem BPM ou sem a faixa),
 # selo (gravadora do lançamento no Deezer; "" = o álbum não tem selo, null =
-# não capturado: faixa fora do Deezer ou consulta que falhou),
+# não capturado: faixa fora do Deezer, match que não passa na regra `alta`
+# do app ou consulta que falhou),
 # incompleto (true = alguma fonte não respondeu no congelamento).
 #
 # `--so-selo` refaz só o `selo` e deixa tags e BPM como estavam congelados.
@@ -139,12 +140,19 @@ async def _selo(
     if deezer_id is None:
         return None, isinstance(info, deezer_client.NotFound)
 
+    # A mesma conferência do app (`get_label_for_track` com `conferir`, regra
+    # `alta` da página da faixa): match que não confere — uma coletânea, um
+    # remix — não dá selo no app, então também não entra no dourado. Fica
+    # null, como resposta. O banco está isolado (`_isolar_do_banco`), então o
+    # cache por álbum não é lido nem gravado.
     for i in range(TENTATIVAS):
         if i:
             await asyncio.sleep(PAUSA_S * i)
-        selo = await deezer_client.get_track_label(client, deezer_id)
+        selo = await deezer_client.get_label_for_track(client, deezer_id, conferir=(artista, titulo, None))
+        if isinstance(selo, deezer_client.NaoConfere):
+            return None, True
         if selo is not None:
-            return selo, True
+            return str(selo), True
     return None, False
 
 

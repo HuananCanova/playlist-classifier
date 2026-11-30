@@ -34,7 +34,7 @@ def _client(rotas: dict[str, httpx.Response]) -> httpx.AsyncClient:
 async def test_preenche_so_o_selo_e_mantem_o_resto():
     rotas = {
         "/search": httpx.Response(200, json=ACHADA),
-        "/track/7": httpx.Response(200, json={"id": 7, "bpm": 0, "album": {"id": 70}}),
+        "/track/7": httpx.Response(200, json={"id": 7, "title": "Feelings", "artist": {"name": "Artifact303"}, "bpm": 0, "album": {"id": 70}}),
         "/album/70": httpx.Response(200, json={"id": 70, "label": "Suntrip Records"}),
     }
     async with _client(rotas) as client:
@@ -73,7 +73,7 @@ async def test_faixa_fora_do_deezer_e_resposta():
 async def test_album_sem_selo_vira_string_vazia():
     rotas = {
         "/search": httpx.Response(200, json=ACHADA),
-        "/track/7": httpx.Response(200, json={"id": 7, "album": {"id": 70}}),
+        "/track/7": httpx.Response(200, json={"id": 7, "title": "Feelings", "artist": {"name": "Artifact303"}, "album": {"id": 70}}),
         "/album/70": httpx.Response(200, json={"id": 70}),
     }
     async with _client(rotas) as client:
@@ -113,7 +113,7 @@ async def test_congelar_selo_que_falha_sem_selo_anterior_fica_incompleto(lastfm_
     antigo = {k: v for k, v in ANTIGO.items() if k != "incompleto"}
     rotas = {
         "/search": httpx.Response(200, json=ACHADA),
-        "/track/7": httpx.Response(200, json={"id": 7, "bpm": 144.1, "album": {"id": 70}}),
+        "/track/7": httpx.Response(200, json={"id": 7, "title": "Feelings", "artist": {"name": "Artifact303"}, "bpm": 144.1, "album": {"id": 70}}),
     }  # o álbum falha
     async with _client(rotas) as client:
         caso = await congelar.congelar_caso(client, REF_COMPLETA, antigo)
@@ -125,7 +125,7 @@ async def test_congelar_selo_que_falha_mantem_o_anterior(lastfm_ok):
     antigo = {**{k: v for k, v in ANTIGO.items() if k != "incompleto"}, "selo": "Suntrip Records"}
     rotas = {
         "/search": httpx.Response(200, json=ACHADA),
-        "/track/7": httpx.Response(200, json={"id": 7, "bpm": 144.1, "album": {"id": 70}}),
+        "/track/7": httpx.Response(200, json={"id": 7, "title": "Feelings", "artist": {"name": "Artifact303"}, "bpm": 144.1, "album": {"id": 70}}),
     }
     async with _client(rotas) as client:
         caso = await congelar.congelar_caso(client, REF_COMPLETA, antigo)
@@ -144,7 +144,7 @@ async def test_congelar_reaproveita_a_busca_do_bpm_para_o_selo(lastfm_ok, monkey
     monkeypatch.setattr(congelar.deezer_client, "get_track_info", contando)
     rotas = {
         "/search": httpx.Response(200, json=ACHADA),
-        "/track/7": httpx.Response(200, json={"id": 7, "bpm": 144.1, "album": {"id": 70}}),
+        "/track/7": httpx.Response(200, json={"id": 7, "title": "Feelings", "artist": {"name": "Artifact303"}, "bpm": 144.1, "album": {"id": 70}}),
         "/album/70": httpx.Response(200, json={"id": 70, "label": "Suntrip Records"}),
     }
     async with _client(rotas) as client:
@@ -159,3 +159,27 @@ async def test_so_selo_que_falha_sem_selo_anterior_fica_incompleto():
     async with _client({}) as client:  # nem a busca responde
         caso = await congelar.so_selo_caso(client, REF, antigo)
     assert caso["selo"] is None and caso["incompleto"] is True
+
+
+@pytest.mark.asyncio
+async def test_match_que_nao_confere_nao_vira_selo():
+    """A regra `alta` do app vale aqui também: o dourado não pode medir um
+    selo que o app recusaria (o de uma coletânea ou de um remix)."""
+    pedidos: list[str] = []
+    rotas = {
+        "/search": httpx.Response(200, json=ACHADA),
+        "/track/7": httpx.Response(
+            200,
+            json={"id": 7, "title": "Feelings (Remix)", "artist": {"name": "Outro"}, "album": {"id": 70}},
+        ),
+        "/album/70": httpx.Response(200, json={"id": 70, "label": "Coletânea Records"}),
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        pedidos.append(request.url.path)
+        return rotas.get(request.url.path, httpx.Response(500))
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        caso = await congelar.so_selo_caso(client, REF, {**ANTIGO, "selo": "Velho"})
+    assert caso["selo"] is None
+    assert "/album/70" not in pedidos

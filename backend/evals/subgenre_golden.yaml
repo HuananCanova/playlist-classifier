@@ -9,7 +9,8 @@
 # Formato: id, faixa, referencia, subgenero, artista (tags do artista),
 # faixa_tags (tags da faixa), bpm (null = Deezer sem BPM ou sem a faixa),
 # selo (gravadora do lançamento no Deezer; "" = o álbum não tem selo, null =
-# não capturado: faixa fora do Deezer ou consulta que falhou),
+# não capturado: faixa fora do Deezer, match que não passa na regra `alta`
+# do app ou consulta que falhou),
 # incompleto (true = alguma fonte não respondeu no congelamento).
 #
 # `--so-selo` refaz só o `selo` e deixa tags e BPM como estavam congelados.
@@ -27,8 +28,9 @@ limiares:
   # fica em 1,0 porque não há folga acima de 35/35; volta a ter função quando
   # houver tags de faixa reais ou andamento medido no áudio (Estágio B).
   #
-  # Com o selo do Deezer (`--so-selo`, 2026-11-27; 29/35 com selo, 6 fora do
-  # Deezer): continua 0 confiante de 35, incerto 35/35 = 1,000; top-2 sobe de
+  # Com o selo do Deezer (`--so-selo`, 2026-11-30, com a regra `alta` do app;
+  # 27/35 com selo, 6 fora do Deezer, 2 com match que não confere — HOT-Q e
+  # Hekwapi, que não votavam): continua 0 confiante de 35, incerto 35/35 = 1,000; top-2 sobe de
   # 16/35 = 0,457 para 17/35 = 0,486 (offbeat 0→1); a inclinação bate com a
   # referência em 16/35, contra 15/35 sem selo. O selo votou em 9 casos e
   # concordou com a referência em 7 (Suntrip ×2, Avatar em goa, Spin Twist,
@@ -257,7 +259,7 @@ casos:
     - 1
   faixa_tags: []
   bpm: null
-  selo: HOT-Q
+  selo: null
 - id: vaishiyas-axon-and-john
   faixa: Vaishiyas — Axon & John
   referencia: https://psytranceguide.com (seção Offbeat)
@@ -361,7 +363,7 @@ casos:
   artista: []
   faixa_tags: []
   bpm: null
-  selo: Hekwapi Records
+  selo: null
 - id: sychotria-alien-fashion
   faixa: Sychotria & Fungoloyds — Alien Fashion
   referencia: https://psytranceguide.com (seção Dark Psy)

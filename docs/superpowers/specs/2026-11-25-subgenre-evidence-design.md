@@ -405,7 +405,8 @@ page's "why" card shows the label with its shares, note and source; the AI chat
 receives the label and is told it describes the catalogue, not the track.
 
 Golden set after refreezing the labels (`evals.congelar_subgeneros --so-selo`):
-29/35 tracks have a Deezer label; the label voted in **9 cases and agreed with
+27/35 tracks have a Deezer label from a match that passes the app's `alta`
+rule (29 before that rule; the two dropped, HOT-Q and Hekwapi, never voted); the label voted in **9 cases and agreed with
 the reference in 7**; top-2 went from 16/35 to **17/35**; confident cases stay
 at **0**, by design. The two misses: Dacru Records on a Bitkit track the
 reference calls progressive (the guide lists Dacru under Full-on), and Avatar
