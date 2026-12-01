@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import ChartTooltip from "../charts/ChartTooltip.jsx";
-import { SERIES, niceMax, useMounted, useWidth } from "../charts/chartKit.js";
+import { SERIES, niceMax, useMergedRefs, useReveal, useWidth } from "../charts/chartKit.js";
+import { TweenPath } from "../charts/motion.jsx";
 
 const HEIGHT = 190;
 const PAD_TOP = 22;
@@ -27,7 +28,8 @@ function columnPath(x, y, w, h) {
  */
 export default function ColumnChart({ data, unit = ["faixa", "faixas"], ariaLabel }) {
   const [wrapRef, width] = useWidth();
-  const mounted = useMounted();
+  const [revealRef, shown] = useReveal();
+  const plotRef = useMergedRefs(wrapRef, revealRef);
   const [hover, setHover] = useState(null);
 
   const model = useMemo(() => {
@@ -86,7 +88,7 @@ export default function ColumnChart({ data, unit = ["faixa", "faixas"], ariaLabe
   const total = data.reduce((s, d) => s + d.count, 0);
 
   return (
-    <div className="colchart-wrap" ref={wrapRef}>
+    <div className="colchart-wrap" ref={plotRef}>
       {model && (
         <>
           <svg
@@ -94,7 +96,7 @@ export default function ColumnChart({ data, unit = ["faixa", "faixas"], ariaLabe
             height={HEIGHT}
             role="img"
             aria-label={ariaLabel}
-            className="colchart"
+            className={`colchart${shown ? " is-in" : ""}`}
             onMouseMove={onMove}
             onMouseLeave={() => setHover(null)}
           >
@@ -114,16 +116,12 @@ export default function ColumnChart({ data, unit = ["faixa", "faixas"], ariaLabe
             ))}
 
             {model.cols.map((c) => (
-              <path
+              <TweenPath
                 key={c.key}
                 d={columnPath(c.x, c.y, c.w, c.h)}
                 fill={SERIES[0]}
-                className="colchart-col"
-                style={{
-                  opacity: hover && hover.i !== c.i ? 0.45 : 1,
-                  transform: mounted ? "scaleY(1)" : "scaleY(0)",
-                  transitionDelay: `${Math.min(c.i, 40) * 12}ms`,
-                }}
+                className={`colchart-col${hover?.i === c.i ? " is-hover" : ""}`}
+                style={{ opacity: hover && hover.i !== c.i ? 0.45 : 1, "--i": Math.min(c.i, 40) }}
               />
             ))}
 

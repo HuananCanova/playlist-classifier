@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Navigate, Route, Routes, Link, NavLink } from "react-router-dom";
+import { MotionConfig } from "motion/react";
 import { AuthProvider, useAuth } from "./AuthContext.jsx";
 import { PlayerProvider } from "./PlayerContext.jsx";
 import NowPlayingBar from "./components/NowPlayingBar.jsx";
@@ -97,6 +98,8 @@ export default function App() {
   return (
     <AuthProvider>
       <PlayerProvider>
+      {/* Molas e transições do motion seguem o "reduzir movimento" do sistema. */}
+      <MotionConfig reducedMotion="user">
       <Navbar />
       <main>
         <Routes>
@@ -153,6 +156,7 @@ export default function App() {
         </Routes>
       </main>
       <NowPlayingBar />
+      </MotionConfig>
       </PlayerProvider>
     </AuthProvider>
   );

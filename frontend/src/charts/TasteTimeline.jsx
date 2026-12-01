@@ -1,6 +1,8 @@
 import React, { useId, useMemo, useState } from "react";
 import ChartTooltip from "./ChartTooltip.jsx";
-import { NEUTRAL, SERIES, niceMax, placeCallouts, smoothPath, useMounted, useWidth } from "./chartKit.js";
+import { NEUTRAL, SERIES, niceMax, placeCallouts, smoothPath, useMergedRefs, useReveal, useWidth } from "./chartKit.js";
+import { DrawPath, SPRING, TweenPath } from "./motion.jsx";
+import { motion } from "motion/react";
 
 const PAD_X = 8;
 const INSET = 34; // folga nas pontas para o primeiro e o último ano não colarem na borda
@@ -28,7 +30,8 @@ const OTHER = "outros";
  */
 export default function TasteTimeline({ genres, years }) {
   const [wrapRef, width] = useWidth();
-  const mounted = useMounted();
+  const [revealRef, mounted] = useReveal();
+  const plotRef = useMergedRefs(wrapRef, revealRef);
   const uid = useId().replace(/:/g, "");
   const [hover, setHover] = useState(null); // índice do ano sob o cursor
   const [pointerY, setPointerY] = useState(null);
@@ -182,7 +185,7 @@ export default function TasteTimeline({ genres, years }) {
         ))}
       </ul>
 
-      <div className="flow-wrap" ref={wrapRef}>
+      <div className="flow-wrap" ref={plotRef}>
         {model && (
           <>
             <svg
@@ -240,30 +243,32 @@ export default function TasteTimeline({ genres, years }) {
                   const r = Math.min(8, model.colW / 2, h);
                   const x = c.x - model.colW / 2;
                   return (
-                    <path
+                    <TweenPath
                       key={c.year}
                       d={`M${x},${baseline}V${c.top + r}Q${x},${c.top} ${x + r},${c.top}H${x + model.colW - r}Q${x + model.colW},${c.top} ${x + model.colW},${c.top + r}V${baseline}Z`}
                       fill={`url(#${uid}-col)`}
                       className={`taste-col${hover === c.i ? " is-hover" : ""}`}
-                      style={{ transitionDelay: mounted ? `${Math.min(c.i, 30) * 40}ms, 0ms` : "0ms" }}
+                      style={{ "--i": Math.min(c.i, 30) }}
                     />
                   );
                 })}
               </g>
 
-              <g className="flow-areas" clipPath={`url(#${uid}-plot)`}>
+              <g className="flow-areas" clipPath={`url(#${uid}-plot)`} style={{ transformOrigin: `0 ${baseline}px` }}>
                 {order.map((k) => (
-                  <path key={shown[k].label} d={model.lines[k].area} fill={`url(#${uid}-fill-${k})`} className={`flow-area${state(k)}`} />
+                  <TweenPath key={shown[k].label} d={model.lines[k].area} fill={`url(#${uid}-fill-${k})`} className={`flow-area${state(k)}`} />
                 ))}
               </g>
 
+              {/* As linhas correm depois que as colunas começam a subir. */}
               <g className="flow-glows" filter={`url(#${uid}-glow)`} aria-hidden="true">
                 {order.map((k) => (
-                  <path
+                  <DrawPath
                     key={shown[k].label}
                     d={model.lines[k].line}
+                    shown={mounted}
+                    delay={0.35 + k * 0.08}
                     stroke={shown[k].color}
-                    pathLength={1}
                     className={`flow-glow${state(k)}`}
                   />
                 ))}
@@ -271,11 +276,12 @@ export default function TasteTimeline({ genres, years }) {
 
               <g className="flow-lines">
                 {order.map((k) => (
-                  <path
+                  <DrawPath
                     key={shown[k].label}
                     d={model.lines[k].line}
+                    shown={mounted}
+                    delay={0.35 + k * 0.08}
                     stroke={shown[k].color}
-                    pathLength={1}
                     className={`flow-line${state(k)}`}
                   />
                 ))}
@@ -321,9 +327,10 @@ export default function TasteTimeline({ genres, years }) {
 
               {hover != null && (
                 <g className="flow-hover" aria-hidden="true">
-                  <line
-                    x1={model.cols[hover].x}
-                    x2={model.cols[hover].x}
+                  <motion.line
+                    initial={{ x1: model.cols[hover].x, x2: model.cols[hover].x }}
+                    animate={{ x1: model.cols[hover].x, x2: model.cols[hover].x }}
+                    transition={SPRING}
                     y1={PAD_TOP - 14}
                     y2={baseline + 6}
                     className="flow-hover-line"
@@ -338,10 +345,10 @@ export default function TasteTimeline({ genres, years }) {
                     const [x, y] = model.lines[k].pts[hover];
                     const isFocus = focus === shown[k].i;
                     return (
-                      <g key={shown[k].label}>
-                        {isFocus && <circle cx={x} cy={y} r={11} fill={shown[k].color} className="flow-hover-halo" />}
-                        <circle cx={x} cy={y} r={isFocus ? 5.5 : 4} fill={shown[k].color} className="flow-hover-dot" />
-                      </g>
+                      <motion.g key={shown[k].label} initial={{ x, y }} animate={{ x, y }} transition={SPRING}>
+                        {isFocus && <circle r={11} fill={shown[k].color} className="flow-hover-halo" />}
+                        <circle r={isFocus ? 5.5 : 4} fill={shown[k].color} className="flow-hover-dot" />
+                      </motion.g>
                     );
                   })}
                 </g>

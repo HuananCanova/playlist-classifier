@@ -24,6 +24,8 @@
   --green: #1ed760;
   --green-deep: #1db954;
   --green-soft: #7ee8a4;
+  --green-dark: #169c46;
+  --green-pale: #b8f5cd;
   /* Texto sobre verde: preto, como no Spotify — branco no #1ed760 não passa de 2:1. */
   --on-green: #0a0a0a;
   --danger: #ff8fa3;
@@ -40,6 +42,33 @@
   --shadow-float: 0 1px 1px rgba(0, 0, 0, 0.3), 0 12px 32px -8px rgba(0, 0, 0, 0.6),
     0 32px 80px -24px rgba(0, 0, 0, 0.7);
   --ring-top: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+
+  /* Gráficos, com os nomes do shadcn. = SERIES em charts/chartKit.js, na mesma
+     ordem validada (daltonismo e contraste contra #181818) — não reordene. */
+  --chart-1: #1ca850;
+  --chart-2: #9085e9;
+  --chart-3: #d95926;
+  --chart-4: #3987e5;
+  --chart-5: #c98500;
+  --chart-6: #d55181;
+  --chart-neutral: #535353;
+  --chart-grid: rgba(255, 255, 255, 0.07);
+  /* Rampa ordinal de uma matiz (graves → agudos), validada contra #212121. */
+  --band-low: #127a38;
+  --band-mid: #1db954;
+  --band-high: #8fe8b0;
+
+  /* Movimento. A mola em linear() passa um pouco do alvo e volta — dá peso às
+     barras e colunas que crescem. Sem suporte a linear(), vale o ease padrão. */
+  --dur-fast: 0.18s;
+  --dur-base: 0.6s;
+  --dur-slow: 1.1s;
+  --stagger: 28ms;
+  --ease-spring: linear(0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077,
+    1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991,
+    0.977 51%, 0.974 53.8%, 0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1);
+  --ease-spring-soft: linear(0, 0.06 3%, 0.22 7%, 0.5 14%, 0.77 22%, 0.94 31%, 1.02 40%, 1.035 48%,
+    1.025 58%, 1.005 75%, 1);
 
   font-family: "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 15px;
@@ -964,6 +993,14 @@ svg:focus-visible {
   background: var(--surface);
   border: 1px solid var(--line);
   box-shadow: var(--ring-top);
+  transition: border-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out);
+}
+
+/* Como um Card do shadcn: o painel sob o cursor ganha borda e sombra, sem
+   mudar o fundo — o vão de 2px dos gráficos precisa casar com --surface. */
+.panel:hover {
+  border-color: var(--line-strong);
+  box-shadow: var(--ring-top), 0 18px 48px -28px rgba(0, 0, 0, 0.9);
 }
 
 .panel-head {
@@ -1070,28 +1107,55 @@ svg:focus-visible {
   pointer-events: none;
 }
 
+/* A âncora segue o ponto (mola do motion); o cartão só decide o lado. */
+.viz-tooltip-anchor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
 .viz-tooltip {
   position: absolute;
-  z-index: 5;
+  left: 0;
+  top: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-width: 170px;
   max-width: 250px;
-  padding: 10px 13px 11px;
-  border-radius: 12px;
+  padding: 9px 12px 10px;
+  border-radius: 10px;
   background: var(--glass-strong);
   border: 1px solid var(--line-strong);
-  box-shadow: var(--shadow-float);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  box-shadow: var(--shadow-float), 0 0 0 1px rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
   pointer-events: none;
   transform: translate(14px, -50%);
-  animation: fade 0.12s ease both;
+  transform-origin: left center;
+  transition: transform 0.22s var(--ease-out);
+  animation: tooltip-in var(--dur-fast) var(--ease-out) both;
 }
 
 .viz-tooltip-flip {
   transform: translate(calc(-100% - 14px), -50%);
+  transform-origin: right center;
+}
+
+/* `scale` é uma propriedade à parte: soma com o translate do lado sem apagá-lo. */
+@keyframes tooltip-in {
+  from {
+    opacity: 0;
+    scale: 0.94;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
 }
 
 .viz-tooltip-kicker {
@@ -1178,22 +1242,32 @@ svg:focus-visible {
   stroke-width: 1;
 }
 
-/* Entrada: as linhas se desenham da esquerda para a direita, como a playlist
-   tocando; o preenchimento e os rótulos chegam depois. O atraso fica no grupo,
-   para o destaque do hover (nos filhos) responder na hora. */
-.flow-areas,
+/* Entrada (quando o painel entra na tela): as linhas se desenham da esquerda
+   para a direita, como a playlist tocando — isso é o DrawPath, em motion.jsx.
+   Os preenchimentos sobem do chão numa mola e os rótulos chegam por último. O
+   atraso fica no grupo, para o destaque do hover (nos filhos) responder na hora. */
+.flow-areas {
+  opacity: 0;
+  transform: scaleY(0.001);
+  transition:
+    opacity 0.7s ease 0.35s,
+    transform var(--dur-slow) var(--ease-spring-soft) 0.35s;
+}
+
 .flow-callouts {
   opacity: 0;
-  transition: opacity 0.9s ease 0.4s;
+  translate: 0 6px;
+  transition: opacity 0.6s ease 1.2s, translate 0.6s var(--ease-out) 1.2s;
 }
 
-.flow-callouts {
-  transition-delay: 1.1s;
+.flow-plot.is-in .flow-areas {
+  opacity: 1;
+  transform: none;
 }
 
-.flow-plot.is-in .flow-areas,
 .flow-plot.is-in .flow-callouts {
   opacity: 1;
+  translate: 0 0;
 }
 
 .flow-line,
@@ -1201,14 +1275,30 @@ svg:focus-visible {
   fill: none;
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  transition: stroke-dashoffset 1.6s var(--ease-out), opacity 0.25s ease, stroke-width 0.25s ease;
+  transition: opacity 0.25s ease, stroke-width 0.25s ease;
 }
 
-.flow-plot.is-in .flow-line,
-.flow-plot.is-in .flow-glow {
-  stroke-dashoffset: 0;
+/* A faixa que está tocando: uma linha vertical e um ponto que pulsam com o
+   som (--pulse vem de useAudioPulse). */
+.flow-now-line {
+  stroke: var(--green-soft);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+  opacity: calc(0.35 + var(--pulse, 0) * 0.65);
+}
+
+.flow-now-dot {
+  fill: var(--green);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+.flow-now-halo {
+  fill: var(--green);
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: calc(0.2 + var(--pulse, 0) * 0.5);
+  transform: scale(calc(0.7 + var(--low, 0) * 1.4));
 }
 
 .flow-line {
@@ -1318,9 +1408,35 @@ svg:focus-visible {
   box-shadow: 0 0 8px currentColor;
 }
 
+/* Preso, como um item ligado de ToggleGroup: anel e fundo, e a bolinha cresce. */
 .viz-legend-item.is-pinned {
-  border-color: var(--line-strong);
-  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(126, 232, 164, 0.45);
+  background: rgba(30, 215, 96, 0.1);
+  color: var(--ink);
+}
+
+.viz-legend-item .viz-swatch-dot {
+  transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) ease;
+}
+
+.viz-legend-item:hover .viz-swatch-dot,
+.viz-legend-item.is-pinned .viz-swatch-dot {
+  transform: scale(1.3);
+  box-shadow: 0 0 12px currentColor;
+}
+
+.viz-legend-item:active {
+  transform: scale(0.97);
+}
+
+/* A borda de .panel:hover não pode apagar o brilho próprio do painel do fluxo. */
+.panel-flow:hover {
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow:
+    var(--ring-top),
+    0 0 0 1px rgba(255, 255, 255, 0.03),
+    0 24px 60px -30px rgba(0, 0, 0, 0.85),
+    0 0 64px -20px rgba(126, 232, 164, 0.3);
 }
 
 .viz-tooltip-list li.is-focus {
@@ -1369,17 +1485,54 @@ svg:focus-visible {
   height: 10px;
 }
 
+/* As barras saem da esquerda numa mola, de cima para baixo (--i é a linha);
+   se o valor mudar depois, a largura desliza. */
 .bar-fill {
+  position: relative;
   display: block;
   height: 100%;
   min-width: 3px;
+  overflow: hidden;
   border-radius: 0 4px 4px 0;
   transform-origin: left center;
-  transition: transform 0.9s var(--ease-out), opacity 0.2s ease;
+  transform: scaleX(0);
+  transition:
+    transform var(--dur-slow) var(--ease-spring) calc(var(--i, 0) * var(--stagger) * 1.6),
+    width var(--dur-base) var(--ease-out),
+    opacity 0.2s ease,
+    filter 0.2s ease;
+}
+
+.bars.is-in .bar-fill {
+  transform: scaleX(1);
 }
 
 .bars.has-hover .bar-row:not(.is-hover) .bar-fill {
   opacity: 0.4;
+}
+
+/* Na linha sob o cursor a barra clareia e um brilho atravessa de ponta a ponta. */
+.bar-row.is-hover .bar-fill {
+  filter: brightness(1.18) saturate(1.1);
+}
+
+.bar-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.35) 50%, transparent 80%);
+  transform: translateX(-100%);
+  pointer-events: none;
+}
+
+.bar-row.is-hover .bar-fill::after {
+  animation: bar-shimmer 0.9s var(--ease-out);
+}
+
+@keyframes bar-shimmer {
+  to {
+    transform: translateX(100%);
+  }
 }
 
 .bar-value {
@@ -1431,15 +1584,35 @@ button.subbar-hit {
 .subbar-part {
   display: block;
   height: 100%;
+  transition: width var(--dur-base) var(--ease-out);
 }
 
 .subbar-unsure {
   opacity: 0.35;
 }
 
+.subbar-row {
+  transition: background var(--dur-fast) ease, box-shadow var(--dur-base) var(--ease-out);
+}
+
+.subbar-row:hover .bar-fill {
+  filter: brightness(1.18);
+}
+
+/* A barra escolhida: o filete verde entra pela esquerda e a barra pulsa uma vez. */
 .subbar-row.is-selected {
   background: rgba(255, 255, 255, 0.07);
-  box-shadow: inset 3px 0 0 #199e70;
+  box-shadow: inset 3px 0 0 var(--chart-1);
+}
+
+.subbar-row.is-selected .bar-fill {
+  animation: subbar-pick 0.6s var(--ease-out);
+}
+
+@keyframes subbar-pick {
+  40% {
+    filter: brightness(1.5) drop-shadow(0 0 8px rgba(30, 215, 96, 0.7));
+  }
 }
 
 .subbar-row.is-selected .bar-label {
@@ -1490,22 +1663,35 @@ button.subbar-hit {
 /* ── Andamento ──────────────────────────────────────────────────────── */
 
 .bpm-zone {
+  fill: transparent;
+  transition: fill var(--dur-fast) ease;
+}
+
+.bpm-zone.is-alt {
   fill: rgba(255, 255, 255, 0.022);
+}
+
+/* A zona sob o cursor acende de leve no verde. */
+.bpm-zone.is-hot {
+  fill: rgba(30, 215, 96, 0.07);
 }
 
 .bpm-zone-label {
   fill: var(--faint);
   font-size: 11.5px;
+  transition: fill var(--dur-fast) ease;
 }
 
-.bpm-area,
-.bpm-line {
+.bpm-zone-label.is-hot {
+  fill: var(--green-soft);
+}
+
+.bpm-area {
   opacity: 0;
-  transition: opacity 0.8s ease;
+  transition: opacity 0.9s ease 0.5s;
 }
 
-.bpm-plot.is-in .bpm-area,
-.bpm-plot.is-in .bpm-line {
+.bpm-plot.is-in .bpm-area {
   opacity: 1;
 }
 
@@ -1526,13 +1712,55 @@ button.subbar-hit {
   stroke-linejoin: round;
 }
 
+/* Os pontos caem do alto, da esquerda para a direita, e assentam numa mola. */
 .bpm-dot {
   opacity: 0;
-  transition: opacity 0.4s ease, r 0.15s ease;
+  translate: 0 -18px;
+  transition:
+    opacity 0.3s ease calc(0.3s + var(--i, 0) * 9ms),
+    translate var(--dur-base) var(--ease-spring) calc(0.3s + var(--i, 0) * 9ms),
+    r var(--dur-fast) ease,
+    filter var(--dur-fast) ease;
 }
 
 .bpm-plot.is-in .bpm-dot {
   opacity: 1;
+  translate: 0 0;
+}
+
+.bpm-dot.is-hover {
+  filter: brightness(1.3) drop-shadow(0 0 6px rgba(30, 215, 96, 0.8));
+}
+
+/* A faixa tocando: o ponto bate no próprio BPM (--beat = 60/BPM s), e o anel
+   cresce com os graves (--low, de useAudioPulse). */
+.bpm-now-dot {
+  fill: var(--green);
+  stroke: var(--surface);
+  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: bpm-beat var(--beat, 0.5s) ease-out infinite;
+}
+
+.bpm-now-ring {
+  fill: none;
+  stroke: var(--green-soft);
+  stroke-width: 1.5;
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: calc(0.3 + var(--pulse, 0) * 0.7);
+  transform: scale(calc(1 + var(--low, 0) * 1.6));
+}
+
+@keyframes bpm-beat {
+  0% {
+    transform: scale(1.45);
+  }
+  60%,
+  100% {
+    transform: scale(1);
+  }
 }
 
 /* ── Grupos de clima ────────────────────────────────────────────────── */
@@ -1578,12 +1806,13 @@ button.subbar-hit {
   color: var(--ink);
   text-align: left;
   cursor: default;
-  transition: opacity 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+  transition: opacity 0.2s ease, border-color 0.2s ease, background 0.2s ease, transform var(--dur-base) var(--ease-spring);
 }
 
 .cluster-card.is-active {
   border-color: rgba(126, 232, 164, 0.35);
   background: #1a2a1f;
+  transform: translateX(4px);
 }
 
 .cluster-card.is-dim {
@@ -1642,6 +1871,85 @@ button.subbar-hit {
 .cluster-halo,
 .cluster-plot-label {
   transition: opacity 0.2s ease;
+}
+
+/* Puxado para o centro do grupo enquanto o cartão dele está em foco. */
+.cluster-point {
+  transition:
+    opacity 0.2s ease,
+    transform var(--dur-base) var(--ease-spring);
+}
+
+.cluster-point.is-pulled {
+  transform: translate(var(--dx, 0), var(--dy, 0));
+}
+
+/* Entrada: grupo por grupo (--k), cada ponto surge do nada numa mola. */
+.cluster-pop {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(0);
+  opacity: 0;
+  transition:
+    transform var(--dur-base) var(--ease-spring) calc(0.1s + var(--k, 0) * 0.14s + var(--j, 0) * 18ms),
+    opacity 0.25s ease calc(0.1s + var(--k, 0) * 0.14s + var(--j, 0) * 18ms);
+}
+
+.cluster-plot.is-in .cluster-pop {
+  transform: none;
+  opacity: 1;
+}
+
+/* Halos e rótulos entram por animação (só `backwards`): terminada a entrada,
+   a opacidade volta a ser a das classes, e o esmaecer do foco segue rápido. */
+.cluster-halo {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.cluster-plot:not(.is-in) .cluster-halo,
+.cluster-plot:not(.is-in) .cluster-plot-label {
+  opacity: 0;
+}
+
+.cluster-plot.is-in .cluster-halo {
+  animation:
+    halo-in var(--dur-slow) var(--ease-spring-soft) calc(var(--k, 0) * 0.14s) backwards,
+    halo-breathe 6s ease-in-out calc(1.2s + var(--k, 0) * 0.9s) infinite;
+}
+
+/* O halo do grupo da faixa tocando pulsa com os graves em vez de respirar. */
+.cluster-plot.is-in .cluster-halo.is-playing {
+  animation: none;
+  transform: scale(calc(1 + var(--low, 0) * 0.18));
+}
+
+@keyframes halo-in {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+@keyframes halo-breathe {
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+.cluster-plot.is-in .cluster-plot-label {
+  animation: fade 0.6s ease 0.9s backwards;
+}
+
+.cluster-now {
+  fill: none;
+  stroke: var(--green-soft);
+  stroke-width: 1.5;
+  pointer-events: none;
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: calc(0.45 + var(--pulse, 0) * 0.55);
+  transform: scale(calc(1 + var(--low, 0) * 1.2));
 }
 
 .cluster-point.is-dim {
@@ -2027,6 +2335,12 @@ tbody tr:hover {
   padding: 14px 16px;
   border-radius: var(--r-item);
   background: var(--raised);
+  transition: transform var(--dur-base) var(--ease-spring), background var(--dur-fast) ease;
+}
+
+.metric:hover {
+  transform: translateY(-2px);
+  background: #262626;
 }
 
 .metric-rotulo {
@@ -2067,6 +2381,32 @@ tbody tr:hover {
 .banda {
   display: block;
   height: 100%;
+  width: 0;
+  transform-origin: center;
+  transition:
+    width var(--dur-slow) var(--ease-spring-soft) calc(0.2s + var(--i, 0) * 0.15s),
+    transform 0.08s linear,
+    filter 0.08s linear;
+}
+
+.bandas.is-in .banda {
+  width: var(--w);
+}
+
+/* Prévia tocando: cada banda engorda e acende com a energia da sua faixa. */
+.bandas.is-live .banda-graves {
+  transform: scaleY(calc(1 + var(--low, 0) * 0.7));
+  filter: brightness(calc(1 + var(--low, 0) * 0.8));
+}
+
+.bandas.is-live .banda-medios {
+  transform: scaleY(calc(1 + var(--mid, 0) * 0.7));
+  filter: brightness(calc(1 + var(--mid, 0) * 0.8));
+}
+
+.bandas.is-live .banda-agudos {
+  transform: scaleY(calc(1 + var(--high, 0) * 1.4));
+  filter: brightness(calc(1 + var(--high, 0) * 1.2));
 }
 
 .banda:first-child {
@@ -2079,17 +2419,17 @@ tbody tr:hover {
 
 .banda-graves,
 .ponto-graves {
-  background: #127a38;
+  background: var(--band-low);
 }
 
 .banda-medios,
 .ponto-medios {
-  background: #1db954;
+  background: var(--band-mid);
 }
 
 .banda-agudos,
 .ponto-agudos {
-  background: #8fe8b0;
+  background: var(--band-high);
 }
 
 .bandas-legenda {
@@ -3101,10 +3441,24 @@ body:has(.nowplaying) .chat-drawer {
   overflow: visible;
 }
 
+/* Colunas crescem do zero numa mola que passa um pouco do alvo e assenta,
+   uma depois da outra, da esquerda para a direita (--i é a posição). */
 .colchart-col {
   transform-box: fill-box;
   transform-origin: bottom;
-  transition: transform 0.7s var(--ease-out), opacity 0.15s ease;
+  transform: scaleY(0);
+  transition:
+    transform var(--dur-slow) var(--ease-spring) calc(var(--i, 0) * var(--stagger)),
+    opacity var(--dur-fast) ease,
+    filter var(--dur-fast) ease;
+}
+
+.colchart.is-in .colchart-col {
+  transform: scaleY(1);
+}
+
+.colchart-col.is-hover {
+  filter: brightness(1.25) drop-shadow(0 0 10px rgba(30, 215, 96, 0.45));
 }
 
 /* Como seu gosto mudou: usa as peças do caminho dos gêneros (.flow-*) e
@@ -3115,7 +3469,10 @@ body:has(.nowplaying) .chat-drawer {
   transform-origin: bottom;
   transform: scaleY(0);
   opacity: 0.8;
-  transition: transform 0.8s var(--ease-out), opacity 0.2s ease;
+  transition:
+    transform var(--dur-slow) var(--ease-spring) calc(var(--i, 0) * 40ms),
+    opacity 0.2s ease,
+    filter 0.2s ease;
 }
 
 .taste-plot.is-in .taste-col {
@@ -3124,7 +3481,7 @@ body:has(.nowplaying) .chat-drawer {
 
 .taste-col.is-hover {
   opacity: 1;
-  filter: brightness(1.9);
+  filter: brightness(1.9) drop-shadow(0 0 12px rgba(255, 255, 255, 0.12));
 }
 
 .taste-grid-value {
@@ -3166,6 +3523,7 @@ body:has(.nowplaying) .chat-drawer {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+/* O número do pico chega quando as colunas assentam. */.colchart:not(.is-in) .colchart-peak {  opacity: 0;}.colchart.is-in .colchart-peak {  animation: fade 0.4s ease 0.3s backwards;}
 
 button.viz-legend-item {
   font: inherit;
@@ -3579,13 +3937,41 @@ button.viz-legend-item {
 .why-bar {
   display: flex;
   height: 14px;
-  border-radius: 7px;
-  overflow: hidden;
   gap: 2px;
+}
+.why-seg:first-child {
+  border-radius: 7px 0 0 7px;
+}
+.why-seg:last-child {
+  border-radius: 0 7px 7px 0;
+}
+.why-seg:only-child {
+  border-radius: 7px;
 }
 .why-seg {
   display: block;
   min-width: 2px;
+  width: 0;
+  transform-origin: center;
+  transition:
+    width var(--dur-slow) var(--ease-spring-soft) calc(0.15s + var(--i, 0) * 0.12s),
+    opacity var(--dur-fast) ease,
+    transform var(--dur-fast) var(--ease-out);
+}
+.why-bar.is-in .why-seg {
+  width: var(--w);
+}
+/* Sob o cursor o segmento engorda um pouco e os outros recuam. */
+.why-seg.is-focus {
+  transform: scaleY(1.35);
+}
+.why-seg.is-dim,
+.why-legend li.is-dim {
+  opacity: 0.35;
+}
+.why-legend li {
+  transition: opacity var(--dur-fast) ease;
+  cursor: default;
 }
 .why-legend {
   display: flex;
