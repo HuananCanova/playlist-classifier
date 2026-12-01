@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 /*
  * Peças comuns aos gráficos desenhados à mão em SVG.
@@ -8,8 +8,13 @@ import { useEffect, useState } from "react";
  * daltonismo (ΔE >= 9,4) e todas as seis cores têm contraste >= 3:1. A ordem é
  * o mecanismo de segurança — não reordene nem gere uma sétima cor; o que
  * passar de seis vira "outros".
+ *
+ * A primeira cor é o verde do Spotify escurecido até caber na faixa de
+ * luminosidade (L 0,48–0,67): o #1ed760 puro fica claro demais (L 0,77) e
+ * reprova. As mesmas cores existem como --chart-1..6 em index.css — mudou
+ * aqui, mude lá.
  */
-export const SERIES = ["#199e70", "#9085e9", "#d95926", "#3987e5", "#c98500", "#d55181"];
+export const SERIES = ["#1ca850", "#9085e9", "#d95926", "#3987e5", "#c98500", "#d55181"];
 
 // "Outros" e "sem tag" não são entidades: ficam num cinza violáceo neutro.
 export const NEUTRAL = "#535353";
@@ -48,6 +53,70 @@ export function useMounted() {
     return () => cancelAnimationFrame(id);
   }, []);
   return mounted;
+}
+
+/**
+ * true uma única vez, quando o gráfico entra na tela (25% visível) — dispara as
+ * transições de entrada. Com `useMounted` um gráfico abaixo da dobra terminava
+ * de se desenhar antes de alguém rolar até ele. Devolve um ref de callback,
+ * como `useWidth`, para os dois dividirem o mesmo elemento (`useMergedRefs`).
+ */
+export function useReveal(amount = 0.25) {
+  const [node, setNode] = useState(null);
+  const [shown, setShown] = useState(false);
+
+  useEffect(() => {
+    if (!node || shown) return;
+    if (prefersReducedMotion() || typeof IntersectionObserver === "undefined") {
+      setShown(true);
+      return;
+    }
+    const obs = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setShown(true);
+          obs.disconnect();
+        }
+      },
+      { threshold: amount },
+    );
+    obs.observe(node);
+    return () => obs.disconnect();
+  }, [node, shown, amount]);
+
+  return [setNode, shown];
+}
+
+/**
+ * Junta refs de callback (e objetos de ref) num só, para o mesmo elemento.
+ * Estável enquanto os refs forem: um ref novo a cada render faria o React
+ * soltar e prender o elemento de novo, e os `setNode` de dentro rodariam à toa.
+ */
+export function useMergedRefs(...refs) {
+  return useCallback(
+    (el) => {
+      refs.forEach((r) => {
+        if (typeof r === "function") r(el);
+        else if (r) r.current = el;
+      });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    refs,
+  );
+}
+
+/** Valor de um token CSS de :root — o canvas não entende var(). */
+export function readToken(name, fallback = "") {
+  if (typeof document === "undefined") return fallback;
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+}
+
+/** "#1ed760" + 0.4 → "rgba(30, 215, 96, 0.4)". */
+export function withAlpha(hex, alpha) {
+  const h = hex.replace("#", "");
+  const full = h.length === 3 ? [...h].map((c) => c + c).join("") : h;
+  const n = parseInt(full, 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
 }
 
 export function prefersReducedMotion() {

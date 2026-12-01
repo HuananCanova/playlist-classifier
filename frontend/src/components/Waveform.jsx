@@ -1,9 +1,22 @@
 import React, { useEffect, useRef } from "react";
 import { usePlayer } from "../PlayerContext.jsx";
 import { PauseIcon, PlayIcon } from "./TrackTable.jsx";
+import { readToken, withAlpha } from "../charts/chartKit.js";
 
-const ACCENT_BRIGHT = "#7ee8a4";
-const GRID = "rgba(255, 255, 255, 0.07)";
+// Cores dos tokens de index.css, lidas uma vez: getComputedStyle a cada quadro custaria caro.
+let cores = null;
+function coresDoTema() {
+  if (!cores) {
+    const green = readToken("--green", "#1ed760");
+    cores = {
+      grid: readToken("--chart-grid", "rgba(255, 255, 255, 0.07)"),
+      onda: readToken("--green-soft", "#7ee8a4"),
+      brilho: withAlpha(green, 0.7),
+      barra: (a) => withAlpha(green, a),
+    };
+  }
+  return cores;
+}
 
 /**
  * Desenha a forma de onda e o espectro do que está tocando.
@@ -42,7 +55,8 @@ export default function Waveform({ track }) {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
 
-    g.strokeStyle = GRID;
+    const c = coresDoTema();
+    g.strokeStyle = c.grid;
     g.lineWidth = 1;
     g.beginPath();
     g.moveTo(0, h / 2);
@@ -61,8 +75,8 @@ export default function Waveform({ track }) {
       const media = soma / step / 255;
       const barH = media * h * 0.85;
       const grad = g.createLinearGradient(0, h - barH, 0, h);
-      grad.addColorStop(0, `rgba(30, 215, 96, ${0.18 + media * 0.5})`);
-      grad.addColorStop(1, "rgba(30, 215, 96, 0.02)");
+      grad.addColorStop(0, c.barra(0.18 + media * 0.5));
+      grad.addColorStop(1, c.barra(0.02));
       g.fillStyle = grad;
       const bx = i * barW + 1.5;
       const bw = Math.max(barW - 3, 1);
@@ -78,9 +92,9 @@ export default function Waveform({ track }) {
     analyser.getByteTimeDomainData(wave);
     g.lineWidth = 2;
     g.lineJoin = "round";
-    g.shadowColor = "rgba(30, 215, 96, 0.7)";
+    g.shadowColor = c.brilho;
     g.shadowBlur = 12;
-    g.strokeStyle = ACCENT_BRIGHT;
+    g.strokeStyle = c.onda;
     g.beginPath();
     const slice = w / wave.length;
     for (let i = 0; i < wave.length; i++) {

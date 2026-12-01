@@ -1,10 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { analisarPrevia } from "../audioAnalysis.js";
 import { usePlayer } from "../PlayerContext.jsx";
-
-const ACCENT = "#1ed760";
-const ACCENT_DIM = "rgba(30, 215, 96, 0.45)";
-const GRID = "rgba(255, 255, 255, 0.07)";
+import { readToken, useReveal, withAlpha } from "../charts/chartKit.js";
+import { CountUp, useAudioPulse } from "../charts/motion.jsx";
 
 /**
  * Panorama da prévia: a onda inteira desenhada de uma vez, com a posição da
@@ -15,11 +13,15 @@ const GRID = "rgba(255, 255, 255, 0.07)";
  */
 export default function AudioMetrics({ track }) {
   const { track: atual, time, seek, playTrack } = usePlayer();
+  const [revealRef, shown] = useReveal(0.15);
+  const bandasRef = useRef(null);
   const canvasRef = useRef(null);
   const [analise, setAnalise] = useState(null);
   const [erro, setErro] = useState(null);
 
   const estaAqui = atual?.track_id === track.track_id;
+  // As bandas reagem ao som ao vivo enquanto esta prévia toca.
+  useAudioPulse(bandasRef, estaAqui && analise != null);
 
   useEffect(() => {
     let cancelado = false;
@@ -62,6 +64,11 @@ export default function AudioMetrics({ track }) {
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
 
+    const accent = readToken("--green", "#1ed760");
+    const accentDim = withAlpha(accent, 0.45);
+    const grid = readToken("--chart-grid", "rgba(255, 255, 255, 0.07)");
+    const ink = readToken("--ink", "#f2f2f2");
+
     const g = canvas.getContext("2d");
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
@@ -80,11 +87,11 @@ export default function AudioMetrics({ track }) {
       const y1 = meio - max * meio * 0.94;
       const y2 = meio - min * meio * 0.94;
       // A parte já tocada fica sólida; o resto, esmaecido.
-      g.fillStyle = x < xTocado ? ACCENT : ACCENT_DIM;
+      g.fillStyle = x < xTocado ? accent : accentDim;
       g.fillRect(x, y1, Math.max(larguraBalde - 0.5, 0.5), Math.max(y2 - y1, 1));
     }
 
-    g.strokeStyle = GRID;
+    g.strokeStyle = grid;
     g.lineWidth = 1;
     g.beginPath();
     g.moveTo(0, meio);
@@ -92,7 +99,7 @@ export default function AudioMetrics({ track }) {
     g.stroke();
 
     if (estaAqui && progresso > 0) {
-      g.strokeStyle = "#f2f2f2";
+      g.strokeStyle = ink;
       g.lineWidth = 2;
       g.beginPath();
       g.moveTo(xTocado, 0);
@@ -117,7 +124,7 @@ export default function AudioMetrics({ track }) {
   const m = analise.metricas;
 
   return (
-    <div className="metrics">
+    <div className="metrics" ref={revealRef}>
       <canvas
         ref={canvasRef}
         className="overview-canvas"
@@ -134,13 +141,17 @@ export default function AudioMetrics({ track }) {
       <div className="metric-grid">
         <Metric
           rotulo="Volume médio"
-          valor={`${m.rmsDb.toFixed(1)} dB`}
+          valor={m.rmsDb}
+          unidade="dB"
+          start={shown}
           nota="RMS, em dBFS (0 é o teto digital)"
         />
-        <Metric rotulo="Pico" valor={`${m.peakDb.toFixed(1)} dB`} nota="amostra mais alta" />
+        <Metric rotulo="Pico" valor={m.peakDb} unidade="dB" start={shown} nota="amostra mais alta" />
         <Metric
           rotulo="Dinâmica"
-          valor={`${m.crest.toFixed(1)} dB`}
+          valor={m.crest}
+          unidade="dB"
+          start={shown}
           nota={
             m.crest < 9
               ? "fator de crista baixo — masterização comprimida"
@@ -151,18 +162,23 @@ export default function AudioMetrics({ track }) {
         />
         <Metric
           rotulo="Brilho"
-          valor={`${m.centroideHz} Hz`}
+          valor={m.centroideHz}
+          unidade="Hz"
+          casas={0}
+          start={shown}
           nota="centroide espectral: onde está o centro de massa do som"
         />
       </div>
 
-      <div className="bandas">
+      {/* As bandas crescem na entrada e, com a prévia tocando, cada uma acende
+          com a energia da sua faixa de frequência (--low, --mid, --high). */}
+      <div className={`bandas${shown ? " is-in" : ""}${estaAqui ? " is-live" : ""}`} ref={bandasRef}>
         <p className="bandas-titulo">Distribuição de energia</p>
         <div className="bandas-barra" role="img"
              aria-label={`Graves ${m.bandas.graves}%, médios ${m.bandas.medios}%, agudos ${m.bandas.agudos}%`}>
-          <span className="banda banda-graves" style={{ width: `${m.bandas.graves}%` }} />
-          <span className="banda banda-medios" style={{ width: `${m.bandas.medios}%` }} />
-          <span className="banda banda-agudos" style={{ width: `${m.bandas.agudos}%` }} />
+          <span className="banda banda-graves" style={{ "--w": `${m.bandas.graves}%`, "--i": 0 }} />
+          <span className="banda banda-medios" style={{ "--w": `${m.bandas.medios}%`, "--i": 1 }} />
+          <span className="banda banda-agudos" style={{ "--w": `${m.bandas.agudos}%`, "--i": 2 }} />
         </div>
         <div className="bandas-legenda">
           <span><i className="ponto ponto-graves" />Graves {m.bandas.graves}% <em>&lt;250 Hz</em></span>
@@ -179,11 +195,15 @@ export default function AudioMetrics({ track }) {
   );
 }
 
-function Metric({ rotulo, valor, nota }) {
+// O número conta do zero até a medida quando o painel entra na tela.
+function Metric({ rotulo, valor, unidade, casas = 1, start, nota }) {
+  const format = (v) => `${casas === 0 ? Math.round(v) : v.toFixed(casas)} ${unidade}`;
   return (
     <div className="metric">
       <span className="metric-rotulo">{rotulo}</span>
-      <span className="metric-valor tabular">{valor}</span>
+      <span className="metric-valor tabular">
+        <CountUp value={valor} start={start} format={format} />
+      </span>
       <span className="metric-nota">{nota}</span>
     </div>
   );

@@ -1,6 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { SERIES, pct, useMounted } from "../charts/chartKit.js";
+import { SERIES, pct, useReveal } from "../charts/chartKit.js";
 
 const LIMIT = 12;
 
@@ -17,14 +17,14 @@ function oneDecimal(v) {
  * `onSelect`, a barra só mostra (análises antigas não têm blend para filtrar).
  */
 export default function SubgenreBars({ bars, total, onSelect = null, selected = null }) {
-  const mounted = useMounted();
+  const [revealRef, mounted] = useReveal();
   const rows = bars.slice(0, LIMIT);
   const max = Math.max(...rows.map((r) => r.confident + r.unsure), 0.01);
   const hasUnsure = rows.some((r) => r.unsure > 0);
   const color = SERIES[0];
 
   return (
-    <section className="panel">
+    <section className="panel" ref={revealRef}>
       <header className="panel-head">
         <h3>Subgêneros</h3>
         <p className="panel-sub">
@@ -33,8 +33,8 @@ export default function SubgenreBars({ bars, total, onSelect = null, selected = 
         </p>
       </header>
 
-      <ol className="bars subbars">
-        {rows.map((r) => {
+      <ol className={`bars subbars${mounted ? " is-in" : ""}`}>
+        {rows.map((r, i) => {
           const value = r.confident + r.unsure;
           const isSelected = selected === r.label;
           const share = pct(value, total);
@@ -46,7 +46,6 @@ export default function SubgenreBars({ bars, total, onSelect = null, selected = 
                   className="bar-fill subbar-fill"
                   style={{
                     width: `${(value / max) * 100}%`,
-                    transform: mounted ? "scaleX(1)" : "scaleX(0)",
                   }}
                 >
                   <span className="subbar-part" style={{ width: `${value ? (r.confident / value) * 100 : 0}%`, background: color }} />
@@ -63,7 +62,7 @@ export default function SubgenreBars({ bars, total, onSelect = null, selected = 
             </>
           );
           return (
-            <li key={r.label} className={`bar-row subbar-row${isSelected ? " is-selected" : ""}`}>
+            <li key={r.label} className={`bar-row subbar-row${isSelected ? " is-selected" : ""}`} style={{ "--i": i }}>
               <Link className="bar-label subbar-link" to={`/subgenero/${encodeURIComponent(r.label)}`} title={r.label}>
                 {r.label}
               </Link>

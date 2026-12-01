@@ -1,7 +1,9 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { usePlayer } from "../PlayerContext.jsx";
 import { api } from "../api.js";
 import ChartTooltip from "../charts/ChartTooltip.jsx";
-import { SERIES, SURFACE, plural, useWidth } from "../charts/chartKit.js";
+import { SERIES, SURFACE, plural, useMergedRefs, useReveal, useWidth } from "../charts/chartKit.js";
+import { useAudioPulse } from "../charts/motion.jsx";
 
 const HEIGHT = 400;
 const PAD = 28;
@@ -45,6 +47,10 @@ export default function ClusterPanel({ playlistId, tracks = [] }) {
   const [ativo, setAtivo] = useState(null);
   const [hover, setHover] = useState(null);
   const [wrapRef, width] = useWidth();
+  const [revealRef, shown] = useReveal(0.2);
+  const chartRef = useMergedRefs(wrapRef, revealRef);
+  const svgRef = useRef(null);
+  const { track: nowTrack } = usePlayer();
 
   useEffect(() => {
     let vivo = true;
@@ -103,6 +109,10 @@ export default function ClusterPanel({ playlistId, tracks = [] }) {
 
     return { pontos, grupos };
   }, [dados, width]);
+
+  // A faixa tocando, se estiver no mapa: o ponto ganha um anel e o halo do grupo pulsa.
+  const nowPoint = nowTrack && plot ? plot.pontos.find((p) => p.track_id === nowTrack.track_id) : null;
+  useAudioPulse(svgRef, nowPoint != null);
 
   if (carregando) {
     return (
@@ -177,17 +187,18 @@ export default function ClusterPanel({ playlistId, tracks = [] }) {
             ))}
           </ul>
 
-          <div className="cluster-chart" ref={wrapRef}>
+          <div className="cluster-chart" ref={chartRef}>
             {plot && (
               <>
                 <svg
+                  ref={svgRef}
                   width={width}
                   height={HEIGHT}
                   role="img"
                   aria-label={`Mapa de ${dados.points.length} faixas em ${dados.k} grupos de clima.`}
                   onMouseMove={onMove}
                   onMouseLeave={() => setHover(null)}
-                  className="cluster-plot"
+                  className={`cluster-plot${shown ? " is-in" : ""}`}
                 >
                   <defs>
                     {plot.grupos.map((g) => (
@@ -198,6 +209,7 @@ export default function ClusterPanel({ playlistId, tracks = [] }) {
                     ))}
                   </defs>
 
+                  {/* Os halos respiram devagar, cada um no seu tempo; o do grupo da faixa tocando pulsa com o som. */}
                   {plot.grupos.map((g) => (
                     <ellipse
                       key={g.id}
@@ -206,24 +218,37 @@ export default function ClusterPanel({ playlistId, tracks = [] }) {
                       rx={g.rx * 1.25}
                       ry={g.ry * 1.25}
                       fill={`url(#halo-${g.id})`}
-                      className={`cluster-halo${destaque != null && destaque !== g.k ? " is-dim" : ""}`}
+                      style={{ "--k": g.k }}
+                      className={`cluster-halo${destaque != null && destaque !== g.k ? " is-dim" : ""}${nowPoint?.k === g.k ? " is-playing" : ""}`}
                     />
                   ))}
 
-                  {plot.pontos.map((p) => (
-                    <g
-                      key={p.track_id}
-                      className={`cluster-point${destaque != null && destaque !== p.k ? " is-dim" : ""}`}
-                    >
-                      <Marker
-                        shape={SHAPES[p.k % SHAPES.length]}
-                        x={p.px}
-                        y={p.py}
-                        r={hover === p ? 6 : 4.5}
-                        fill={SERIES[p.k % SERIES.length]}
-                      />
-                    </g>
-                  ))}
+                  {/* O grupo de fora puxa o ponto para o centro do grupo quando o cartão
+                      dele está em foco (--dx, --dy); o de dentro faz o ponto surgir na entrada. */}
+                  {plot.pontos.map((p, i) => {
+                    const g = plot.grupos[p.k];
+                    return (
+                      <g
+                        key={p.track_id}
+                        className={`cluster-point${destaque != null && destaque !== p.k ? " is-dim" : ""}${ativo === p.k ? " is-pulled" : ""}`}
+                        style={{ "--dx": `${((g?.cx ?? p.px) - p.px) * 0.18}px`, "--dy": `${((g?.cy ?? p.py) - p.py) * 0.18}px` }}
+                      >
+                        <g className="cluster-pop" style={{ "--k": p.k, "--j": i % 14 }}>
+                          <Marker
+                            shape={SHAPES[p.k % SHAPES.length]}
+                            x={p.px}
+                            y={p.py}
+                            r={hover === p ? 6 : 4.5}
+                            fill={SERIES[p.k % SERIES.length]}
+                          />
+                        </g>
+                      </g>
+                    );
+                  })}
+
+                  {nowPoint && (
+                    <circle cx={nowPoint.px} cy={nowPoint.py} r={9} className="cluster-now" aria-hidden="true" />
+                  )}
 
                   {plot.grupos.map((g) => (
                     <text

@@ -1,6 +1,6 @@
-import React from "react";
+import React, { useState } from "react";
 import { Link } from "react-router-dom";
-import { SERIES, NEUTRAL, pct } from "../charts/chartKit.js";
+import { SERIES, NEUTRAL, pct, useReveal } from "../charts/chartKit.js";
 
 const FONTES = {
   track_tags: "Tags da faixa (Last.fm)",
@@ -125,32 +125,42 @@ function hostDe(url) {
 }
 
 export default function SubgenreWhy({ track }) {
+  const [revealRef, shown] = useReveal();
+  const [foco, setFoco] = useState(null);
   const blend = track.subgenre_blend || [];
   if (blend.length === 0) return null;
   const evidence = track.subgenre_evidence || [];
   const segs = segmentos(blend);
   const falta = track.subgenre_unsure ? motivosIncerteza(evidence, track) : [];
+  const estado = (label) => (foco == null ? "" : foco === label ? " is-focus" : " is-dim");
 
   return (
-    <section className="panel">
+    <section className="panel" ref={revealRef}>
       <header className="panel-head">
         <h3>Por que este subgênero</h3>
         <p className="panel-sub">A mistura que o classificador enxergou e as fontes que a formaram</p>
       </header>
 
-      <div className="why-bar" role="img" aria-label={segs.map((s) => `${s.label} ${pct(s.share, 1)}`).join(", ")}>
-        {segs.map((s) => (
+      {/* Os segmentos se enchem um depois do outro, do maior para o menor. */}
+      <div
+        className={`why-bar${shown ? " is-in" : ""}`}
+        role="img"
+        aria-label={segs.map((s) => `${s.label} ${pct(s.share, 1)}`).join(", ")}
+        onMouseLeave={() => setFoco(null)}
+      >
+        {segs.map((s, i) => (
           <span
             key={s.label}
-            className="why-seg"
-            style={{ width: `${s.share * 100}%`, background: s.cor }}
+            className={`why-seg${estado(s.label)}`}
+            style={{ "--w": `${s.share * 100}%`, "--i": i, background: s.cor }}
             title={`${s.label} — ${pct(s.share, 1)}`}
+            onMouseEnter={() => setFoco(s.label)}
           />
         ))}
       </div>
-      <ul className="why-legend">
+      <ul className="why-legend" onMouseLeave={() => setFoco(null)}>
         {segs.map((s) => (
-          <li key={s.label}>
+          <li key={s.label} className={estado(s.label).trim() || undefined} onMouseEnter={() => setFoco(s.label)}>
             <span className="why-dot" style={{ background: s.cor }} aria-hidden="true" />
             {s.label} <span className="muted tabular">{pct(s.share, 1)}</span>
           </li>

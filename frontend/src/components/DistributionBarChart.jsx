@@ -1,5 +1,7 @@
 import React, { useState } from "react";
-import { NEUTRAL, SERIES, pct, plural, useMounted } from "../charts/chartKit.js";
+import { motion } from "motion/react";
+import { NEUTRAL, SERIES, pct, plural, useReveal } from "../charts/chartKit.js";
+import { CountUp, CountUpText, SPRING } from "../charts/motion.jsx";
 
 /**
  * Barras horizontais: a forma certa para comparar muitas categorias de nome
@@ -26,7 +28,7 @@ export default function DistributionBarChart({
   foot = undefined,
   shareOf = "da playlist",
 }) {
-  const mounted = useMounted();
+  const [revealRef, mounted] = useReveal();
   const [hovered, setHovered] = useState(null);
 
   const top = data.slice(0, limit);
@@ -39,7 +41,7 @@ export default function DistributionBarChart({
   const max = Math.max(...rows.map((r) => r.count), 1);
 
   return (
-    <section className="panel">
+    <section className="panel" ref={revealRef}>
       <header className="panel-head">
         <h3>{title}</h3>
         {subtitle && <p className="panel-sub">{subtitle}</p>}
@@ -48,14 +50,21 @@ export default function DistributionBarChart({
       {rows.length === 0 ? (
         <p className="muted panel-empty">Sem dados suficientes.</p>
       ) : (
-        <ol className={`bars${detailFor ? " bars-detail" : ""}${hovered != null ? " has-hover" : ""}`} onMouseLeave={() => setHovered(null)}>
+        <ol
+          className={`bars${detailFor ? " bars-detail" : ""}${hovered != null ? " has-hover" : ""}${mounted ? " is-in" : ""}`}
+          onMouseLeave={() => setHovered(null)}
+        >
           {rows.map((r, i) => {
             const color = r.isRest ? NEUTRAL : colorFor ? colorFor(r.label) : SERIES[0];
             const share = detailFor ? (r.isRest ? null : detailFor(r)) : total ? pct(r.count, total) : null;
             return (
-              <li
+              // `layout`: se o ranking mudar, as linhas deslizam para o novo lugar.
+              <motion.li
+                layout="position"
+                transition={SPRING}
                 key={r.label}
                 className={`bar-row${hovered === i ? " is-hover" : ""}`}
+                style={{ "--i": i }}
                 onMouseEnter={() => setHovered(i)}
                 tabIndex={0}
                 onFocus={() => setHovered(i)}
@@ -66,20 +75,19 @@ export default function DistributionBarChart({
                   {r.label}
                 </span>
                 <span className="bar-track" aria-hidden="true">
-                  <span
-                    className="bar-fill"
-                    style={{
-                      width: `${(r.count / max) * 100}%`,
-                      background: color,
-                      transform: mounted ? "scaleX(1)" : "scaleX(0)",
-                    }}
-                  />
+                  <span className="bar-fill" style={{ width: `${(r.count / max) * 100}%`, background: color }} />
                 </span>
                 <span className="bar-value" aria-hidden="true">
-                  <span className="tabular">{r.count}</span>
-                  {share && <span className="bar-share tabular">{share}</span>}
+                  <span className="tabular">
+                    <CountUp value={r.count} start={mounted} />
+                  </span>
+                  {share && (
+                    <span className="bar-share tabular">
+                      <CountUpText text={share} start={mounted} />
+                    </span>
+                  )}
                 </span>
-              </li>
+              </motion.li>
             );
           })}
         </ol>

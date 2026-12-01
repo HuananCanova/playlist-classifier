@@ -12,6 +12,7 @@ import ChatWidget from "../components/ChatWidget.jsx";
 import BackLink from "../components/BackLink.jsx";
 import GenreFlow, { FLOW_SERIES_LIMIT } from "../charts/GenreFlow.jsx";
 import { NEUTRAL, SERIES, pct } from "../charts/chartKit.js";
+import { CountUpText } from "../charts/motion.jsx";
 
 // Fora do componente: o GenreFlow memoriza o desenho por esta referência.
 const leanOf = (t) => (t.subgenre_lean ? [t.subgenre_lean] : []);
@@ -19,7 +20,9 @@ const leanOf = (t) => (t.subgenre_lean ? [t.subgenre_lean] : []);
 function Stat({ value, label }) {
   return (
     <div className="stat">
-      <span className="stat-value">{value}</span>
+      <span className="stat-value">
+        <CountUpText text={value} />
+      </span>
       <span className="stat-label">{label}</span>
     </div>
   );

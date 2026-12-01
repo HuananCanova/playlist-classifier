@@ -1,6 +1,9 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
+import { motion } from "motion/react";
+import { usePlayer } from "../PlayerContext.jsx";
 import ChartTooltip from "../charts/ChartTooltip.jsx";
-import { SERIES, SURFACE, plural, smoothPath, useMounted, useWidth } from "../charts/chartKit.js";
+import { SERIES, SURFACE, plural, smoothPath, useMergedRefs, useReveal, useWidth } from "../charts/chartKit.js";
+import { DrawPath, SPRING, TweenPath, useAudioPulse } from "../charts/motion.jsx";
 
 const CURVE_H = 120;
 const DOT_R = 4;
@@ -24,7 +27,10 @@ const ZONES = [
  */
 export default function BpmChart({ tracks, averageBpm, missing }) {
   const [wrapRef, width] = useWidth();
-  const mounted = useMounted();
+  const [revealRef, mounted] = useReveal();
+  const plotRef = useMergedRefs(wrapRef, revealRef);
+  const svgRef = useRef(null);
+  const { track: nowTrack } = usePlayer();
   const [hover, setHover] = useState(null);
 
   const withBpm = useMemo(
@@ -74,6 +80,14 @@ export default function BpmChart({ tracks, averageBpm, missing }) {
 
     return { lo, hi, x, curve, dots, zones, ticks, height: CURVE_H + 14 + rows.length * ROW_GAP + 34 };
   }, [withBpm, width]);
+
+  // A faixa tocando, se estiver no gráfico: o ponto dela bate no próprio BPM.
+  const nowDot = nowTrack && model ? model.dots.find((d) => d.track.track_id === nowTrack.track_id) : null;
+  useAudioPulse(svgRef, nowDot != null);
+
+  // A zona de andamento sob o cursor acende junto com o ponto ou a mira.
+  const hoverBpm = hover?.kind === "dot" ? hover.dot.track.bpm : hover?.kind === "x" ? hover.bpm : null;
+  const hotZone = hoverBpm != null && model ? model.zones.find((z) => hoverBpm >= z.from && hoverBpm < z.to) : null;
 
   if (withBpm.length === 0) {
     return (
@@ -126,12 +140,13 @@ export default function BpmChart({ tracks, averageBpm, missing }) {
         </p>
       </header>
 
-      <div className="bpm-wrap" ref={wrapRef}>
+      <div className="bpm-wrap" ref={plotRef}>
         {model && (
           <>
             <svg
               width={width}
               height={model.height}
+              ref={svgRef}
               className={`bpm-plot${mounted ? " is-in" : ""}`}
               role="img"
               aria-label={`Distribuição de BPM de ${withBpm.length} faixas${averageBpm != null ? `, média de ${Math.round(averageBpm)} BPM` : ""}.`}
@@ -147,19 +162,37 @@ export default function BpmChart({ tracks, averageBpm, missing }) {
 
               {model.zones.map((z, i) => (
                 <g key={z.name}>
-                  {i % 2 === 1 && (
-                    <rect x={z.x0} y={0} width={z.x1 - z.x0} height={model.height - 22} className="bpm-zone" />
-                  )}
+                  <rect
+                    x={z.x0}
+                    y={0}
+                    width={z.x1 - z.x0}
+                    height={model.height - 22}
+                    className={`bpm-zone${i % 2 === 1 ? " is-alt" : ""}${hotZone === z ? " is-hot" : ""}`}
+                  />
                   {z.x1 - z.x0 > z.name.length * 6.5 + 8 && (
-                    <text x={(z.x0 + z.x1) / 2} y={12} textAnchor="middle" className="bpm-zone-label">
+                    <text
+                      x={(z.x0 + z.x1) / 2}
+                      y={12}
+                      textAnchor="middle"
+                      className={`bpm-zone-label${hotZone === z ? " is-hot" : ""}`}
+                    >
                       {z.name}
                     </text>
                   )}
                 </g>
               ))}
 
-              <path d={area} fill="url(#bpm-area)" className="bpm-area" />
-              <path d={smoothPath(model.curve)} fill="none" stroke={SERIES[0]} strokeWidth={2} strokeLinecap="round" className="bpm-line" />
+              <TweenPath d={area} fill="url(#bpm-area)" className="bpm-area" />
+              <DrawPath
+                d={smoothPath(model.curve)}
+                shown={mounted}
+                duration={1.2}
+                fill="none"
+                stroke={SERIES[0]}
+                strokeWidth={2}
+                strokeLinecap="round"
+                className="bpm-line"
+              />
               <line x1={PAD_X} x2={width - PAD_X} y1={CURVE_H} y2={CURVE_H} className="viz-baseline" />
 
               {averageBpm != null && (
@@ -175,19 +208,32 @@ export default function BpmChart({ tracks, averageBpm, missing }) {
                 </g>
               )}
 
+              {/* O grupo leva o ponto à posição (e desliza se ela mudar); o círculo
+                  de dentro cai do alto na entrada, um depois do outro. */}
               {model.dots.map((d, i) => (
-                <circle
-                  key={d.track.track_id}
-                  cx={d.cx}
-                  cy={d.cy}
-                  r={hover?.dot === d ? DOT_R + 1.5 : DOT_R}
-                  fill={SERIES[0]}
-                  stroke={SURFACE}
-                  strokeWidth={2}
-                  className="bpm-dot"
-                  style={{ transitionDelay: `${Math.min(i, 60) * 8}ms` }}
-                />
+                <motion.g key={d.track.track_id} initial={false} animate={{ x: d.cx, y: d.cy }} transition={SPRING}>
+                  <circle
+                    r={hover?.dot === d ? DOT_R + 1.5 : DOT_R}
+                    fill={SERIES[0]}
+                    stroke={SURFACE}
+                    strokeWidth={2}
+                    className={`bpm-dot${hover?.dot === d ? " is-hover" : ""}`}
+                    style={{ "--i": Math.min(i, 80) }}
+                  />
+                </motion.g>
               ))}
+
+              {nowDot && (
+                <g
+                  transform={`translate(${nowDot.cx}, ${nowDot.cy})`}
+                  className="bpm-now"
+                  style={{ "--beat": `${(60 / nowDot.track.bpm).toFixed(3)}s` }}
+                  aria-hidden="true"
+                >
+                  <circle r={DOT_R + 3} className="bpm-now-ring" />
+                  <circle r={DOT_R + 1} className="bpm-now-dot" />
+                </g>
+              )}
 
               <g className="viz-axis" transform={`translate(0, ${model.height - 6})`}>
                 {model.ticks.map((t) => (
@@ -201,7 +247,14 @@ export default function BpmChart({ tracks, averageBpm, missing }) {
               </g>
 
               {hover?.kind === "x" && (
-                <line x1={hover.x} x2={hover.x} y1={18} y2={CURVE_H} className="viz-crosshair" />
+                <motion.line
+                  initial={{ x1: hover.x, x2: hover.x }}
+                  animate={{ x1: hover.x, x2: hover.x }}
+                  transition={SPRING}
+                  y1={18}
+                  y2={CURVE_H}
+                  className="viz-crosshair"
+                />
               )}
             </svg>
 

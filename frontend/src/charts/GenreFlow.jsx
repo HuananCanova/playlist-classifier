@@ -1,5 +1,8 @@
-import React, { useId, useMemo, useState } from "react";
+import React, { useId, useMemo, useRef, useState } from "react";
+import { motion } from "motion/react";
+import { usePlayer } from "../PlayerContext.jsx";
 import ChartTooltip from "./ChartTooltip.jsx";
+import { DrawPath, SPRING, TweenPath, useAudioPulse } from "./motion.jsx";
 import {
   INK_MUTED,
   NEUTRAL,
@@ -8,7 +11,7 @@ import {
   pct,
   placeCallouts,
   smoothPath,
-  useMounted,
+  useReveal,
   useWidth,
 } from "./chartKit.js";
 
@@ -81,7 +84,9 @@ export default function GenreFlow({
   subtitle = "Da primeira à última faixa, na ordem da playlist. A altura de cada linha é a parcela daquele gênero naquele trecho. Passe o mouse para ver faixa a faixa; clique na legenda para isolar um gênero.",
 }) {
   const [wrapRef, width] = useWidth();
-  const mounted = useMounted();
+  const [revealRef, shown] = useReveal();
+  const svgRef = useRef(null);
+  const { track: nowTrack } = usePlayer();
   const uid = useId().replace(/:/g, "");
   const [hoverIndex, setHoverIndex] = useState(null);
   const [pointer, setPointer] = useState(null);
@@ -125,6 +130,10 @@ export default function GenreFlow({
     // xAt depende só de width e n, que já estão na lista.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [series, width, n, plotH, baseline, compact]);
+
+  // A faixa tocando agora, se for desta playlist: ganha uma marca que pulsa com o som.
+  const nowIndex = nowTrack ? tracks.findIndex((t) => t.track_id === nowTrack.track_id) : -1;
+  useAudioPulse(svgRef, nowIndex >= 0 && model != null);
 
   if (n < MIN_TRACKS || !series.length) return null;
 
@@ -195,7 +204,7 @@ export default function GenreFlow({
   const svgH = baseline + AXIS_H;
 
   return (
-    <section className="panel panel-flow">
+    <section className="panel panel-flow" ref={revealRef}>
       <header className="panel-head">
         <h3>{title}</h3>
         <p className="panel-sub">{subtitle}</p>
@@ -226,7 +235,8 @@ export default function GenreFlow({
         {model && (
           <>
             <svg
-              className={`flow-plot${mounted ? " is-in" : ""}${focus != null ? " has-focus" : ""}`}
+              ref={svgRef}
+              className={`flow-plot${shown ? " is-in" : ""}${focus != null ? " has-focus" : ""}`}
               width={width}
               height={svgH}
               role="img"
@@ -264,9 +274,10 @@ export default function GenreFlow({
                 ))}
               </g>
 
-              <g className="flow-areas" clipPath={`url(#${uid}-plot)`}>
+              {/* Os preenchimentos sobem do chão depois que as linhas começam a correr. */}
+              <g className="flow-areas" clipPath={`url(#${uid}-plot)`} style={{ transformOrigin: `0 ${baseline}px` }}>
                 {order.map((k) => (
-                  <path
+                  <TweenPath
                     key={series[k].label}
                     d={model.lines[k].area}
                     fill={`url(#${uid}-fill-${k})`}
@@ -277,11 +288,12 @@ export default function GenreFlow({
 
               <g className="flow-glows" filter={`url(#${uid}-glow)`} aria-hidden="true">
                 {order.map((k) => (
-                  <path
+                  <DrawPath
                     key={series[k].label}
                     d={model.lines[k].line}
+                    shown={shown}
+                    delay={k * 0.08}
                     stroke={series[k].color}
-                    pathLength={1}
                     className={`flow-glow${state(k)}`}
                   />
                 ))}
@@ -289,15 +301,24 @@ export default function GenreFlow({
 
               <g className="flow-lines">
                 {order.map((k) => (
-                  <path
+                  <DrawPath
                     key={series[k].label}
                     d={model.lines[k].line}
+                    shown={shown}
+                    delay={k * 0.08}
                     stroke={series[k].color}
-                    pathLength={1}
                     className={`flow-line${state(k)}`}
                   />
                 ))}
               </g>
+
+              {nowIndex >= 0 && (
+                <g className="flow-now" aria-hidden="true">
+                  <line x1={xAt(nowIndex)} x2={xAt(nowIndex)} y1={PAD_TOP - 14} y2={baseline} className="flow-now-line" />
+                  <circle cx={xAt(nowIndex)} cy={PAD_TOP - 4} r={9} className="flow-now-halo" />
+                  <circle cx={xAt(nowIndex)} cy={PAD_TOP - 4} r={4} className="flow-now-dot" />
+                </g>
+              )}
 
               <g className="flow-callouts" aria-hidden="true">
                 {model.callouts.map((c) => (
@@ -313,9 +334,11 @@ export default function GenreFlow({
 
               {hoverIndex != null && (
                 <g className="flow-hover" aria-hidden="true">
-                  <line
-                    x1={xAt(hoverIndex)}
-                    x2={xAt(hoverIndex)}
+                  {/* A mira e os pontos deslizam de faixa em faixa numa mola, em vez de saltar. */}
+                  <motion.line
+                    initial={{ x1: xAt(hoverIndex), x2: xAt(hoverIndex) }}
+                    animate={{ x1: xAt(hoverIndex), x2: xAt(hoverIndex) }}
+                    transition={SPRING}
                     y1={PAD_TOP - 14}
                     y2={baseline + 16}
                     className="flow-hover-line"
@@ -324,16 +347,15 @@ export default function GenreFlow({
                     if (series[k].values[hoverIndex] < 0.01 || dim(k)) return null;
                     const [x, y] = model.lines[k].pts[hoverIndex];
                     return (
-                      <g key={series[k].label}>
-                        {focus === k && <circle cx={x} cy={y} r={11} fill={series[k].color} className="flow-hover-halo" />}
-                        <circle
-                          cx={x}
-                          cy={y}
-                          r={focus === k ? 5.5 : 4}
-                          fill={series[k].color}
-                          className="flow-hover-dot"
-                        />
-                      </g>
+                      <motion.g
+                        key={series[k].label}
+                        initial={{ x, y }}
+                        animate={{ x, y }}
+                        transition={SPRING}
+                      >
+                        {focus === k && <circle r={11} fill={series[k].color} className="flow-hover-halo" />}
+                        <circle r={focus === k ? 5.5 : 4} fill={series[k].color} className="flow-hover-dot" />
+                      </motion.g>
                     );
                   })}
                 </g>
