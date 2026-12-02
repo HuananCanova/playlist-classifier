@@ -10,7 +10,9 @@ import {
   gaussianSmooth,
   pct,
   placeCallouts,
+  share,
   smoothPath,
+  trackEquiv,
   useReveal,
   useWidth,
 } from "./chartKit.js";
@@ -22,6 +24,9 @@ const PAD_TOP = 26;
 const AXIS_H = 40;
 const MIN_TRACKS = 6;
 const HOVER_RADIUS = 26; // distância, em px, até onde o cursor "pega" uma linha
+// Abaixo deste espaço entre faixas (px) os marcadores encostam uns nos outros e
+// viram um cordão grosso sobre a linha: aí ficam de fora.
+const MIN_MARKER_SPACING = 4;
 
 const defaultLabelsOf = (t) => t.genres;
 
@@ -103,11 +108,13 @@ export default function GenreFlow({
   labelsOf = defaultLabelsOf,
   sharesOf = null,
   colorFor = null,
-  // Nós sobre a curva na posição de cada faixa e guias verticais por faixa.
-  trackMarkers = false,
+  // Um marcador discreto sobre a curva em cada faixa que tem aquele rótulo.
+  trackMarkers = true,
+  // Guias verticais por faixa no lugar da grade comum.
+  trackGuides = false,
   noun = "gênero",
   title = "O caminho dos gêneros",
-  subtitle = "Da primeira à última faixa, na ordem da playlist. A altura de cada linha é a parcela daquele gênero naquele trecho. Passe o mouse para ver faixa a faixa; clique na legenda para isolar um gênero.",
+  subtitle = "Da primeira à última faixa, na ordem da playlist. A altura de cada linha é a parcela daquele gênero naquele trecho; cada ponto sobre uma linha é uma faixa que tem aquele gênero. Passe o mouse para ver faixa a faixa; clique na legenda para isolar um gênero.",
 }) {
   const [wrapRef, width] = useWidth();
   const [revealRef, shown] = useReveal();
@@ -149,21 +156,20 @@ export default function GenreFlow({
     const gridY = [0.25, 0.5, 0.75, 1].map((f) => yAt(ceil * f));
     const spacing = n <= 1 ? plotW : plotW / (n - 1);
     let gridX;
-    let nodeR = 0;
-    if (trackMarkers) {
+    if (trackGuides) {
       // Uma guia por faixa; numa playlist longa as guias encostariam umas nas
       // outras e virariam uma mancha, então ficam a cada `step` faixas (>= 6px).
       const step = Math.max(1, Math.ceil(6 / spacing));
       gridX = [];
       for (let i = 0; i < n; i += step) gridX.push(xAt(i));
       if ((n - 1) % step) gridX.push(xAt(n - 1));
-      // O nó acompanha o espaço entre faixas: visível numa lista curta, sem
-      // virar um rosário grosso numa de trezentas.
-      nodeR = Math.min(3.25, Math.max(1.25, spacing * 0.3));
     } else {
       const columns = Math.min(n - 1, compact ? 6 : 12);
       gridX = Array.from({ length: columns - 1 }, (_, c) => PAD_X + ((c + 1) / columns) * plotW);
     }
+    // O marcador acompanha o espaço entre faixas — legível numa lista curta, sem
+    // pesar numa longa — e some quando não há espaço para ele.
+    const nodeR = trackMarkers && spacing >= MIN_MARKER_SPACING ? Math.min(2.6, Math.max(1.6, spacing * 0.28)) : 0;
 
     // Em tela estreita os rótulos se atropelam; ali a legenda basta.
     const callouts = compact
@@ -173,20 +179,20 @@ export default function GenreFlow({
     return { lines, gridY, gridX, callouts, nodeR };
     // xAt depende só de width e n, que já estão na lista.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [series, width, n, plotH, baseline, compact, trackMarkers]);
+  }, [series, width, n, plotH, baseline, compact, trackMarkers, trackGuides]);
 
-  // Os nós de cada linha: um por faixa que tem uma fatia daquele rótulo, no x
-  // exato da faixa e sobre a curva. Memorizados como elementos para o React
-  // não comparar centenas de círculos a cada movimento do mouse.
+  // Os marcadores de cada linha: um por faixa que tem uma fatia daquele rótulo,
+  // no x exato da faixa e sobre a curva. São anéis (miolo da cor do fundo), para
+  // marcar a posição sem engrossar a linha. Memorizados como elementos para o
+  // React não comparar centenas de círculos a cada movimento do mouse.
   const nodeSets = useMemo(() => {
-    if (!trackMarkers || !model) return null;
-    const stroke = model.nodeR >= 2 ? 1 : 0;
+    if (!model?.nodeR) return null;
     return series.map((s, k) =>
       model.lines[k].pts.flatMap(([x, y], i) =>
-        s.raw[i] > 0 ? [<circle key={i} cx={x} cy={y} r={model.nodeR} strokeWidth={stroke} />] : [],
+        s.raw[i] > 0 ? [<circle key={i} cx={x} cy={y} r={model.nodeR} />] : [],
       ),
     );
-  }, [trackMarkers, model, series]);
+  }, [model, series]);
 
   // A faixa tocando agora, se for desta playlist: ganha uma marca que pulsa com o som.
   const nowIndex = nowTrack ? tracks.findIndex((t) => t.track_id === nowTrack.track_id) : -1;
@@ -254,7 +260,6 @@ export default function GenreFlow({
           .sort((a, b) => b.own - a.own || b.v - a.v)
       : [];
   const hoveredHasLabel = mix.some((s) => s.own > 0);
-  const percent = (v) => `${Math.round(v * 100)}%`;
 
   const quarters = [0, 1, 2, 3].map((q) => {
     const from = Math.floor((q * n) / 4);
@@ -282,7 +287,7 @@ export default function GenreFlow({
               onBlur={() => setHoveredSeries(null)}
               onClick={() => setPinned((p) => (p === k ? null : k))}
               aria-pressed={pinned === k}
-              title={pinned === k ? "Clique para soltar" : `Isolar ${s.label}`}
+              title={`${pinned === k ? "Clique para soltar" : `Isolar ${s.label}`}${s.total != null ? ` · ${trackEquiv(s.total)}` : ""}`}
             >
               <span className="viz-swatch viz-swatch-dot" style={{ background: s.color, color: s.color }} aria-hidden="true" />
               {s.label}
@@ -326,7 +331,7 @@ export default function GenreFlow({
               </defs>
 
               <rect className="flow-bg" x={PAD_X} y={PAD_TOP - 14} width={plotW} height={plotH + 14} rx={12} />
-              <g className={`flow-grid${trackMarkers ? " flow-grid-tracks" : ""}`} aria-hidden="true">
+              <g className={`flow-grid${trackGuides ? " flow-grid-tracks" : ""}`} aria-hidden="true">
                 {model.gridY.map((y) => (
                   <line key={`y${y}`} x1={PAD_X} x2={PAD_X + plotW} y1={y} y2={y} />
                 ))}
@@ -376,7 +381,7 @@ export default function GenreFlow({
               {nodeSets && (
                 <g className="flow-nodes" aria-hidden="true">
                   {order.map((k) => (
-                    <g key={series[k].label} className={`flow-node-set${state(k)}`} fill={series[k].color}>
+                    <g key={series[k].label} className={`flow-node-set${state(k)}`} stroke={series[k].color}>
                       {nodeSets[k]}
                     </g>
                   ))}
@@ -494,8 +499,8 @@ export default function GenreFlow({
                                 <span style={{ width: `${s.own * 100}%`, background: s.color }} />
                               </span>
                             </span>
-                            <span className="viz-tooltip-num">{s.own > 0 ? percent(s.own) : "–"}</span>
-                            <span className="viz-tooltip-num flow-tip-muted">{percent(s.v)}</span>
+                            <span className="viz-tooltip-num">{s.own > 0 ? share(s.own) : "–"}</span>
+                            <span className="viz-tooltip-num flow-tip-muted">{share(s.v)}</span>
                           </li>
                         ))}
                       </ul>

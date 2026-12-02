@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { api } from "../api.js";
 import SubgenreBars from "../components/SubgenreBars.jsx";
 import DistributionBarChart from "../components/DistributionBarChart.jsx";
@@ -11,8 +12,8 @@ import AnalysisLoader from "../components/AnalysisLoader.jsx";
 import ChatWidget from "../components/ChatWidget.jsx";
 import BackLink from "../components/BackLink.jsx";
 import GenreFlow, { FLOW_SERIES_LIMIT } from "../charts/GenreFlow.jsx";
-import { NEUTRAL, SERIES, pct } from "../charts/chartKit.js";
-import { CountUpText } from "../charts/motion.jsx";
+import { NEUTRAL, SERIES, pct, subgenreColors } from "../charts/chartKit.js";
+import { CountUpText, pageVariants, waitVariants } from "../charts/motion.jsx";
 
 // Fora do componente: o GenreFlow memoriza o desenho por estas referências.
 const leanOf = (t) => (t.subgenre_lean ? [t.subgenre_lean] : []);
@@ -35,12 +36,14 @@ export default function PlaylistDetail() {
   const [error, setError] = useState(null);
   const [selectedSub, setSelectedSub] = useState(null);
   const [chatAvailable, setChatAvailable] = useState(false);
-  // O loader segue na tela depois que os dados chegam, até terminar a saída.
-  const [revealed, setRevealed] = useState(false);
+  // O loader segue na tela depois que os dados chegam, até a barra fechar.
+  // null enquanto espera; { quick } quando ele terminou (quick = veio do cache).
+  const [handoff, setHandoff] = useState(null);
+  const reduced = useReducedMotion();
 
   useEffect(() => {
     setAnalysis(null);
-    setRevealed(false);
+    setHandoff(null);
     setError(null);
     setSelectedSub(null);
     api
@@ -91,12 +94,13 @@ export default function PlaylistDetail() {
     return analysis.subgenre_distribution ?? [];
   }, [analysis]);
 
-  // A cor segue o subgênero, na mesma ordem das barras: as cinco maiores têm
-  // cor própria (as cinco linhas do caminho), o resto é o cinza de "outros".
-  const subColorFor = useMemo(() => {
-    const inFlow = new Map(subDistribution.slice(0, FLOW_SERIES_LIMIT).map((g, i) => [g.label, SERIES[i]]));
-    return (label) => inFlow.get(label) ?? NEUTRAL;
-  }, [subDistribution]);
+  // A cor segue o subgênero, não a posição dele nesta playlist (subgenreColors):
+  // as cinco maiores têm cor própria (as cinco linhas do caminho), o resto é o
+  // cinza de "outros". A mesma função serve o caminho e as barras.
+  const subColorFor = useMemo(
+    () => subgenreColors(subDistribution.map((g) => g.label), FLOW_SERIES_LIMIT),
+    [subDistribution],
+  );
 
   if (error) {
     return (
@@ -109,12 +113,31 @@ export default function PlaylistDetail() {
     );
   }
 
-  if (!analysis || !revealed) {
+  // Loader e conteúdo têm a mesma moldura (fragmento → .container → BackLink +
+  // AnimatePresence): assim o React mantém o mesmo AnimatePresence na troca e
+  // a saída do loader chega a tocar antes do conteúdo entrar (mode="wait").
+  // O "voltar" fica parado; só o que está embaixo dele troca.
+  const presence = { quick: handoff?.quick ?? false, reduced };
+
+  if (!analysis || !handoff) {
     return (
-      <div className="container">
-        <BackLink to="/playlists" />
-        <AnalysisLoader key={id} done={!!analysis} onExited={() => setRevealed(true)} />
-      </div>
+      <>
+        <div className="container">
+          <BackLink to="/playlists" />
+          <AnimatePresence mode="wait" custom={presence}>
+            <motion.div
+              key={`wait-${id}`}
+              variants={waitVariants}
+              custom={presence}
+              initial="hidden"
+              animate="shown"
+              exit="exit"
+            >
+              <AnalysisLoader key={id} done={!!analysis} onFinished={(quick) => setHandoff({ quick })} />
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </>
     );
   }
 
@@ -149,101 +172,105 @@ export default function PlaylistDetail() {
 
   return (
     <>
-      <div className="container page-enter">
+      <div className="container">
         <BackLink to="/playlists" />
+        <AnimatePresence mode="wait" custom={presence}>
+          <motion.div key={`page-${id}`} variants={pageVariants} initial="hidden" animate="shown" exit="exit">
+            <section className="hero">
+              {playlist.image && (
+                <div className="hero-backdrop" style={{ backgroundImage: `url(${playlist.image})` }} aria-hidden="true" />
+              )}
+              {playlist.image ? (
+                <img className="hero-art" src={playlist.image} alt="" />
+              ) : (
+                <div className="hero-art hero-art-empty" aria-hidden="true" />
+              )}
+              <div className="hero-body">
+                <h1 className="hero-title">{playlist.name}</h1>
+                <p className="hero-meta">
+                  {playlist.owner ? `Playlist de ${playlist.owner}` : "Playlist"}, {duration} de música
+                </p>
+                <div className="stat-row">
+                  <Stat value={playlist.track_count} label="faixas" />
+                  <Stat value={genre_distribution.length} label="gêneros" />
+                  {subgenre_distribution.length > 0 && <Stat value={subgenre_distribution.length} label="subgêneros" />}
+                  <Stat value={pct(identified, playlist.track_count)} label="com gênero identificado" />
+                  {average_bpm != null && <Stat value={Math.round(average_bpm)} label="BPM médio" />}
+                </div>
+              </div>
+            </section>
 
-        <section className="hero">
-          {playlist.image && (
-            <div className="hero-backdrop" style={{ backgroundImage: `url(${playlist.image})` }} aria-hidden="true" />
-          )}
-          {playlist.image ? (
-            <img className="hero-art" src={playlist.image} alt="" />
-          ) : (
-            <div className="hero-art hero-art-empty" aria-hidden="true" />
-          )}
-          <div className="hero-body">
-            <h1 className="hero-title">{playlist.name}</h1>
-            <p className="hero-meta">
-              {playlist.owner ? `Playlist de ${playlist.owner}` : "Playlist"}, {duration} de música
-            </p>
-            <div className="stat-row">
-              <Stat value={playlist.track_count} label="faixas" />
-              <Stat value={genre_distribution.length} label="gêneros" />
-              {subgenre_distribution.length > 0 && <Stat value={subgenre_distribution.length} label="subgêneros" />}
-              <Stat value={pct(identified, playlist.track_count)} label="com gênero identificado" />
-              {average_bpm != null && <Stat value={Math.round(average_bpm)} label="BPM médio" />}
+            {tracks_missing_genre > 0 && (
+              <p className="note">
+                {tracks_missing_genre} de {playlist.track_count} faixas ficaram sem gênero: nem o artista
+                nem a faixa têm tags no Last.fm.
+              </p>
+            )}
+
+            {!singleGenre && (
+              <GenreFlow tracks={tracks} genreDistribution={genre_distribution} trackCount={playlist.track_count} />
+            )}
+
+            {showSubFlow && (
+              <GenreFlow
+                tracks={tracks}
+                genreDistribution={subDistribution}
+                trackCount={playlist.track_count}
+                labelsOf={leanOf}
+                sharesOf={hasBlend ? blendOf : null}
+                colorFor={subColorFor}
+                trackGuides
+                noun="subgênero"
+                title="O caminho dos subgêneros"
+                subtitle={
+                  hasBlend
+                    ? "Da primeira à última faixa, na ordem da playlist. Cada faixa divide uma unidade entre os subgêneros que a evidência aponta; a altura de cada linha é a parcela média daquele subgênero no trecho. A porcentagem da legenda é a mesma das barras abaixo: a soma das parcelas sobre o total de faixas. Cada ponto sobre uma linha é uma faixa que tem aquele subgênero. Passe o mouse para ver faixa a faixa; clique na legenda para isolar um subgênero."
+                    : "Da primeira à última faixa, na ordem da playlist. Cada faixa conta inteira para o subgênero mais provável; a altura de cada linha é a parcela daquele subgênero no trecho. Cada ponto sobre uma linha é uma faixa que tem aquele subgênero. Passe o mouse para ver faixa a faixa; clique na legenda para isolar um subgênero."
+                }
+              />
+            )}
+
+            {/* Sem subgênero próprio, o painel sairia vazio: gêneros ocupa a linha sozinho. */}
+            <div className={barRows.length > 0 ? "charts-grid" : undefined}>
+              <DistributionBarChart
+                data={genre_distribution}
+                total={playlist.track_count}
+                title="Gêneros"
+                subtitle={
+                  singleGenre ? "Tags do artista no Last.fm." : "Tags do artista no Last.fm. As cores são as mesmas do caminho acima."
+                }
+                colorFor={colorFor}
+              />
+              {barRows.length > 0 && (
+                <SubgenreBars
+                  bars={barRows}
+                  total={playlist.track_count}
+                  onSelect={hasBlend ? setSelectedSub : null}
+                  selected={selectedSub}
+                  colorFor={subColorFor}
+                  matchesFlow={showSubFlow}
+                />
+              )}
             </div>
-          </div>
-        </section>
 
-        {tracks_missing_genre > 0 && (
-          <p className="note">
-            {tracks_missing_genre} de {playlist.track_count} faixas ficaram sem gênero: nem o artista
-            nem a faixa têm tags no Last.fm.
-          </p>
-        )}
+            <div className="charts-grid charts-grid-wide">
+              <BpmChart tracks={tracks} averageBpm={average_bpm} missing={tracks_missing_bpm} />
+              <TopArtistsChart data={top_artists} total={playlist.track_count} />
+            </div>
 
-        {!singleGenre && (
-          <GenreFlow tracks={tracks} genreDistribution={genre_distribution} trackCount={playlist.track_count} />
-        )}
+            <ClusterPanel playlistId={id} tracks={tracks} />
 
-        {showSubFlow && (
-          <GenreFlow
-            tracks={tracks}
-            genreDistribution={subDistribution}
-            trackCount={playlist.track_count}
-            labelsOf={leanOf}
-            sharesOf={hasBlend ? blendOf : null}
-            colorFor={subColorFor}
-            trackMarkers
-            noun="subgênero"
-            title="O caminho dos subgêneros"
-            subtitle={
-              hasBlend
-                ? "Da primeira à última faixa, na ordem da playlist. Cada faixa divide uma unidade entre os subgêneros que a evidência aponta; a altura de cada linha é a parcela média daquele subgênero no trecho. A porcentagem da legenda é a mesma das barras abaixo: a soma das parcelas sobre o total de faixas. Cada ponto sobre uma linha é uma faixa que tem aquele subgênero. Passe o mouse para ver faixa a faixa; clique na legenda para isolar um subgênero."
-                : "Da primeira à última faixa, na ordem da playlist. Cada faixa conta inteira para o subgênero mais provável; a altura de cada linha é a parcela daquele subgênero no trecho. Cada ponto sobre uma linha é uma faixa que tem aquele subgênero. Passe o mouse para ver faixa a faixa; clique na legenda para isolar um subgênero."
-            }
-          />
-        )}
-
-        {/* Sem subgênero próprio, o painel sairia vazio: gêneros ocupa a linha sozinho. */}
-        <div className={barRows.length > 0 ? "charts-grid" : undefined}>
-          <DistributionBarChart
-            data={genre_distribution}
-            total={playlist.track_count}
-            title="Gêneros"
-            subtitle={
-              singleGenre ? "Tags do artista no Last.fm." : "Tags do artista no Last.fm. As cores são as mesmas do caminho acima."
-            }
-            colorFor={colorFor}
-          />
-          {barRows.length > 0 && (
-            <SubgenreBars
-              bars={barRows}
-              total={playlist.track_count}
-              onSelect={hasBlend ? setSelectedSub : null}
-              selected={selectedSub}
-              colorFor={showSubFlow ? subColorFor : null}
+            <TrackTable
+              tracks={tracks}
+              filter={selectedSub ? { subgenre: selectedSub } : null}
+              onClearFilter={() => setSelectedSub(null)}
             />
-          )}
-        </div>
-
-        <div className="charts-grid charts-grid-wide">
-          <BpmChart tracks={tracks} averageBpm={average_bpm} missing={tracks_missing_bpm} />
-          <TopArtistsChart data={top_artists} total={playlist.track_count} />
-        </div>
-
-        <ClusterPanel playlistId={id} tracks={tracks} />
-
-        <TrackTable
-          tracks={tracks}
-          filter={selectedSub ? { subgenre: selectedSub } : null}
-          onClearFilter={() => setSelectedSub(null)}
-        />
+          </motion.div>
+        </AnimatePresence>
       </div>
 
-      {/* Fora do .page-enter: a animação de entrada vira bloco de contenção
-          e prenderia o botão fixo ao fim da página em vez da tela. */}
+      {/* Fora da entrada animada: o transform dela vira bloco de contenção e
+          prenderia o botão fixo ao fim da página em vez da tela. */}
       {chatAvailable && (
         <ChatWidget
           scope="playlist"

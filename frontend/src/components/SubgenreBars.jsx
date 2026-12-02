@@ -1,12 +1,8 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Link } from "react-router-dom";
-import { SERIES, pct, useReveal } from "../charts/chartKit.js";
+import { pct, subgenreColors, trackEquiv, useReveal } from "../charts/chartKit.js";
 
 const LIMIT = 12;
-
-function oneDecimal(v) {
-  return v.toFixed(1).replace(".", ",");
-}
 
 /**
  * Barras de subgênero com a parte incerta: cada linha soma as parcelas do
@@ -15,12 +11,33 @@ function oneDecimal(v) {
  *
  * `bars`: [{ label, confident, unsure }] em faixas-equivalentes. Sem
  * `onSelect`, a barra só mostra (análises antigas não têm blend para filtrar).
- * `colorFor` (rótulo → cor) vem da página quando o caminho dos subgêneros está
- * na tela, para cada subgênero ter a mesma cor nos dois; sem ele, tudo verde.
+ * Cor: `colorFor` (rótulo → cor) vem da página, para cada subgênero ter a
+ * mesma cor aqui e no caminho; sem ele, as barras calculam a mesma coisa com
+ * `subgenreColors` — as cinco maiores com a cor do subgênero, o resto cinza.
+ * `matchesFlow` diz se o caminho dos subgêneros está na tela, para o texto
+ * só prometer a correspondência quando ela existe.
+ *
+ * Números: o principal é a porcentagem, com o mesmo arredondamento da legenda
+ * do caminho; ao lado, a soma das parcelas em faixas ("2,6 faixas").
  */
-export default function SubgenreBars({ bars, total, onSelect = null, selected = null, colorFor = null }) {
+export default function SubgenreBars({
+  bars,
+  total,
+  onSelect = null,
+  selected = null,
+  colorFor = null,
+  matchesFlow = false,
+}) {
   const [revealRef, mounted] = useReveal();
   const rows = bars.slice(0, LIMIT);
+  const ownColors = useMemo(
+    () =>
+      subgenreColors(
+        [...bars].sort((a, b) => b.confident + b.unsure - (a.confident + a.unsure)).map((b) => b.label),
+      ),
+    [bars],
+  );
+  const colorOf = colorFor ?? ownColors;
   const max = Math.max(...rows.map((r) => r.confident + r.unsure), 0.01);
   const hasUnsure = rows.some((r) => r.unsure > 0);
 
@@ -30,18 +47,19 @@ export default function SubgenreBars({ bars, total, onSelect = null, selected = 
         <h3>Subgêneros</h3>
         <p className="panel-sub">
           Cada faixa divide uma unidade entre os subgêneros que a evidência aponta.
-          {colorFor && " Mesmas cores e porcentagens do caminho acima."}
+          {matchesFlow && " Mesmas cores e porcentagens do caminho acima."}
           {onSelect && " Clique numa barra para ver as faixas."}
         </p>
       </header>
 
       <ol className={`bars subbars${mounted ? " is-in" : ""}`}>
         {rows.map((r, i) => {
-          const color = colorFor ? colorFor(r.label) : SERIES[0];
+          const color = colorOf(r.label);
           const value = r.confident + r.unsure;
           const isSelected = selected === r.label;
           const share = pct(value, total);
-          const text = `${oneDecimal(value)} faixas, ${share} da playlist`;
+          const count = trackEquiv(value);
+          const text = `${share} da playlist, ${count}`;
           const body = (
             <>
               <span className="bar-track" aria-hidden="true">
@@ -59,8 +77,8 @@ export default function SubgenreBars({ bars, total, onSelect = null, selected = 
                 </span>
               </span>
               <span className="bar-value" aria-hidden="true">
-                <span className="tabular">{oneDecimal(value)}</span>
-                <span className="bar-share tabular">{share}</span>
+                <span className="tabular">{share}</span>
+                <span className="bar-share subbar-count tabular">{count}</span>
               </span>
             </>
           );
@@ -91,7 +109,7 @@ export default function SubgenreBars({ bars, total, onSelect = null, selected = 
 
       <p className="panel-foot muted">
         {hasUnsure && "Parte clara = incerta, de faixas em que a evidência não bastou. "}
-        Valores em faixas-equivalentes (a soma das parcelas); porcentagens sobre as {total} faixas.
+        Porcentagens sobre as {total} faixas; ao lado, a soma das parcelas em faixas.
       </p>
     </section>
   );

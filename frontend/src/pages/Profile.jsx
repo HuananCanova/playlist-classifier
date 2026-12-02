@@ -5,6 +5,7 @@ import { useAuth } from "../AuthContext.jsx";
 import ColumnChart from "../components/ColumnChart.jsx";
 import SubgenreList from "../components/SubgenreList.jsx";
 import DistributionBarChart from "../components/DistributionBarChart.jsx";
+import InfoTip from "../components/InfoTip.jsx";
 import TasteTimeline from "../charts/TasteTimeline.jsx";
 import { NEUTRAL, SERIES, pct } from "../charts/chartKit.js";
 
@@ -462,6 +463,21 @@ function Dashboard({ stats, coverage }) {
     return (label) => map.get(label) ?? NEUTRAL;
   }, [top_genres]);
 
+  // Cada tag fina leva a cor do gênero pai (o backend manda `genre`, resolvido
+  // pela taxonomia): "hard rock" é verde se rock é a linha verde do gosto. Pai
+  // fora dos cinco da linha, ou tag sem pai, fica no cinza neutro.
+  const tagColor = useMemo(() => {
+    const parent = new Map(top_tags.map((t) => [t.label, t.genre]));
+    return (label) => {
+      const genre = parent.get(label);
+      return genre ? genreColor(genre) : NEUTRAL;
+    };
+  }, [top_tags, genreColor]);
+
+  // A nota da faixa mais antiga aponta a década dela no gráfico ao lado.
+  const [oldestActive, setOldestActive] = useState(false);
+  const oldestDecade = lib.oldest_track ? Math.floor(lib.oldest_track.year / 10) * 10 : null;
+
   const decadeData = useMemo(
     () => decades.map((d) => ({ key: d.decade, label: `${String(d.decade).slice(2)}s`, tooltip: `Anos ${d.decade}`, count: d.count })),
     [decades],
@@ -559,17 +575,20 @@ function Dashboard({ stats, coverage }) {
       {timelineYears.length >= 2 && (
         <section className="panel panel-flow">
           <header className="panel-head">
-            <h3>Como seu gosto mudou</h3>
+            <h3 className="panel-title-tip">
+              Como seu gosto mudou
+              <InfoTip label="Como estes números são contados">
+                Aqui conta cada vez que uma faixa entrou numa playlist, e só as que têm data. Uma faixa com vários
+                desses gêneros é repartida entre eles, por isso os números não batem com os de “Do que seu gosto é
+                feito”.
+              </InfoTip>
+            </h3>
             <p className="panel-sub">
               As faixas que entraram nas suas playlists a cada ano. Cada linha é um dos gêneros que você mais escolhe; a
               coluna ao fundo é o total do ano. Passe o mouse para ver o ano; clique na legenda para isolar um gênero.
             </p>
           </header>
           <TasteTimeline genres={taste_timeline.genres} years={timelineYears} />
-          <p className="panel-foot muted">
-            Aqui conta cada vez que uma faixa entrou numa playlist, e só as que têm data. Uma faixa com vários desses
-            gêneros é repartida entre eles, por isso os números não batem com os de “Do que seu gosto é feito”.
-          </p>
         </section>
       )}
 
@@ -579,11 +598,32 @@ function Dashboard({ stats, coverage }) {
             <h3>De que época você ouve</h3>
             <p className="panel-sub">Pelo ano de lançamento do álbum.</p>
           </header>
-          <ColumnChart data={decadeData} ariaLabel="Faixas por década de lançamento" />
+          <ColumnChart
+            data={decadeData}
+            ariaLabel="Faixas por década de lançamento"
+            highlight={oldestActive ? oldestDecade : null}
+            marker={oldestDecade}
+          />
           {lib.oldest_track && (
             <p className="panel-foot muted">
-              A mais antiga: <Link to={`/faixa/${lib.oldest_track.id}`}>{lib.oldest_track.name}</Link>, de{" "}
-              {lib.oldest_track.artists.join(", ")} ({lib.oldest_track.year}).
+              A mais antiga:{" "}
+              {lib.oldest_track.id ? (
+                // Passar o mouse ou focar acende a década dela no gráfico; o clique abre a faixa.
+                <Link
+                  to={`/faixa/${lib.oldest_track.id}`}
+                  className="oldest-link"
+                  onMouseEnter={() => setOldestActive(true)}
+                  onMouseLeave={() => setOldestActive(false)}
+                  onFocus={() => setOldestActive(true)}
+                  onBlur={() => setOldestActive(false)}
+                >
+                  <span className="oldest-dot" aria-hidden="true" />
+                  {lib.oldest_track.name}
+                </Link>
+              ) : (
+                lib.oldest_track.name
+              )}
+              , de {lib.oldest_track.artists.join(", ")} ({lib.oldest_track.year}).
             </p>
           )}
         </section>
@@ -595,7 +635,10 @@ function Dashboard({ stats, coverage }) {
             title="O gosto em detalhe"
             subtitle="Tags das próprias faixas que não aparecem entre os gêneros"
             shareOf="do acervo"
-            foot={null}
+            colorFor={tagColor}
+            hrefFor={(r) => (r.subgenre ? `/subgenero/${encodeURIComponent(r.subgenre)}` : null)}
+            thin
+            foot="Cada tag tem a cor do seu gênero na linha do gosto; cinza quando o gênero fica fora dela."
           />
         )}
       </div>

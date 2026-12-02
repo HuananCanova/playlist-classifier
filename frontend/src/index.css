@@ -1258,13 +1258,16 @@ svg:focus-visible {
   opacity: 1;
 }
 
+/* Anéis: miolo da cor do painel e contorno fino da cor da linha. Discretos de
+   propósito — marcam onde há uma faixa, a linha continua sendo o dado. */
 .flow-node-set {
-  opacity: 0.75;
+  opacity: 0.7;
   transition: opacity 0.25s ease;
 }
 
 .flow-node-set circle {
-  stroke: var(--surface);
+  fill: var(--surface);
+  stroke-width: 1.25px;
 }
 
 .flow-node-set.is-focus {
@@ -1477,6 +1480,157 @@ svg:focus-visible {
   font-weight: 600;
 }
 
+/* Linha do gosto: legenda e o botão do histórico na mesma faixa. */
+.taste-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.taste-head .viz-legend {
+  margin-bottom: 0;
+}
+
+.taste-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.taste-range:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
+}
+
+.taste-range-sub {
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Um interruptor pequeno: deixa claro que é um estado, não uma ação única. */
+.taste-range-switch {
+  position: relative;
+  width: 22px;
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  transition: background 0.2s ease;
+}
+
+.taste-range-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-2);
+  transition: transform 0.2s var(--ease-out), background 0.2s ease;
+}
+
+.taste-range.is-on {
+  color: var(--ink);
+  border-color: rgba(126, 232, 164, 0.3);
+}
+
+.taste-range.is-on .taste-range-switch {
+  background: rgba(30, 215, 96, 0.45);
+}
+
+.taste-range.is-on .taste-range-switch::after {
+  transform: translateX(10px);
+  background: var(--ink);
+}
+
+/* Gênero que zerou no ano: continua na lista, apagado. */
+.viz-tooltip-list.taste-tip-list li.is-zero {
+  opacity: 0.45;
+}
+
+/* Título com o "i" da nota de método ao lado. */
+.panel-title-tip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.info-tip {
+  position: relative;
+  display: inline-flex;
+}
+
+.info-tip-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--faint);
+  cursor: help;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.info-tip-btn:hover,
+.info-tip-btn[aria-expanded="true"] {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.info-tip-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: -8px;
+  z-index: 25;
+  width: min(320px, 80vw);
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-small);
+  background: var(--glass-strong);
+  box-shadow: var(--shadow-float);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: normal;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-4px);
+  transition: opacity 0.15s ease, transform 0.2s var(--ease-out), visibility 0s linear 0.2s;
+}
+
+.info-tip-pop.is-open {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition: opacity 0.15s ease, transform 0.2s var(--ease-out), visibility 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .info-tip-pop,
+  .taste-range-switch::after {
+    transform: none !important;
+  }
+}
+
 /* Tooltip do caminho: a divisão da faixa (com barrinha) e a altura do trecho. */
 .viz-tooltip:has(.flow-tip-list) {
   max-width: 290px;
@@ -1631,6 +1785,70 @@ svg:focus-visible {
   }
 }
 
+/* Barras finas (thin): a barra apoia a leitura, o nome e o número são o
+   assunto. Um trilho bem apagado mostra até onde a barra iria. */
+.bars-thin .bar-track {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.bars-thin .bar-fill {
+  border-radius: 0 3px 3px 0;
+}
+
+/* Linhas que levam a algum lugar: o link cobre a linha, e o hover diz que é
+   clicável — cursor, nome sublinhado de leve e uma seta que chega da esquerda.
+   Linhas sem destino no mesmo painel guardam o lugar da seta para os números
+   continuarem alinhados. */
+.bar-row.is-link {
+  position: relative;
+  cursor: pointer;
+}
+
+.bar-hit {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+}
+
+.bar-hit:focus-visible {
+  outline-offset: 0;
+}
+
+.bar-row.is-link.is-hover .bar-label {
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.28);
+  text-underline-offset: 3px;
+}
+
+.bars-linkable .bar-go {
+  width: 10px;
+  margin-left: -4px;
+  color: var(--muted);
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: opacity 0.15s ease, transform 0.2s var(--ease-out);
+}
+
+.bar-row.is-link.is-hover .bar-go {
+  opacity: 1;
+  transform: none;
+}
+
+/* O número do lado é sempre de largura fixa por dígito: as colunas de
+   contagem e porcentagem se alinham de linha em linha. */
+.bar-value {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bars-linkable .bar-go {
+    transform: none;
+  }
+}
+
 .bar-value {
   display: flex;
   justify-content: flex-end;
@@ -1645,6 +1863,13 @@ svg:focus-visible {
   text-align: right;
   font-weight: 400;
   color: var(--muted);
+}
+
+/* Nas barras de subgênero o número secundário traz a unidade ("2,6 faixas"). */
+.subbar-count {
+  width: auto;
+  min-width: 70px;
+  font-size: 12.5px;
 }
 
 /* Barras de subgênero: a parte incerta é o mesmo tom, mais claro. */
@@ -2280,8 +2505,6 @@ tbody tr:hover {
   justify-content: center;
   min-height: max(480px, calc(100dvh - 2 * var(--loader-offset)));
   text-align: center;
-  transition: opacity var(--leave-ms, 0.48s) var(--ease-out), transform var(--leave-ms, 0.48s) var(--ease-out),
-    filter var(--leave-ms, 0.48s) var(--ease-out);
 }
 
 /* Uma coluna estreita e centrada: malha, etapa, barra e textos dividem o
@@ -2292,13 +2515,6 @@ tbody tr:hover {
   align-items: center;
   gap: 14px;
   width: min(620px, 100%);
-}
-
-.analysis-loader.is-leaving {
-  opacity: 0;
-  transform: scale(0.96) translateY(-6px);
-  filter: blur(4px);
-  pointer-events: none;
 }
 
 .loader-ribbon {
@@ -2367,11 +2583,8 @@ tbody tr:hover {
   border-radius: 999px;
   background: linear-gradient(90deg, var(--green-deep), var(--green-soft));
   box-shadow: 0 0 12px rgba(30, 215, 96, 0.8);
-  transition: width 0.25s ease-out;
-}
-
-.is-finished .progress-fill {
-  transition: width 0.38s var(--ease-out);
+  /* A largura é animada pelo motion (AnalysisLoader); uma transição CSS aqui
+     brigaria com ele. */
 }
 
 /* Divisões entre etapas: um corte escuro na trilha que some quando a barra passa. */
@@ -2406,10 +2619,6 @@ tbody tr:hover {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .analysis-loader.is-leaving {
-    transform: none;
-    filter: none;
-  }
   .loader-step-label,
   .loader-phrase {
     animation: none;
@@ -3649,7 +3858,54 @@ body:has(.nowplaying) .chat-drawer {
 }
 
 .colchart-col.is-hover {
-  filter: brightness(1.25) drop-shadow(0 0 10px rgba(30, 215, 96, 0.45));
+  filter: brightness(1.15) drop-shadow(0 0 8px rgba(30, 215, 96, 0.35));
+}
+
+.colchart:focus-visible {
+  outline: 2px solid var(--green-soft);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+/* O ponto da faixa mais antiga, sobre a coluna da década dela. */
+.colchart-marker {
+  fill: var(--ink-2);
+  stroke: var(--surface);
+  stroke-width: 2;
+  transition: fill 0.15s ease;
+}
+
+.colchart-marker.is-hover {
+  fill: var(--ink);
+}
+
+.colchart-tip-marker {
+  color: var(--ink-2);
+}
+
+/* A nota "a mais antiga": um link com o mesmo ponto do gráfico na frente. */
+.oldest-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.25);
+  text-underline-offset: 3px;
+  transition: color 0.15s ease, text-decoration-color 0.15s ease;
+}
+
+.oldest-link:hover,
+.oldest-link:focus-visible {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+}
+
+.oldest-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
 }
 
 /* Como seu gosto mudou: usa as peças do caminho dos gêneros (.flow-*) e
@@ -3708,10 +3964,11 @@ body:has(.nowplaying) .chat-drawer {
   stroke-width: 1;
 }
 
+/* O número do pico é rótulo, não destaque: tinta secundária, peso médio. */
 .colchart-peak {
-  fill: var(--ink);
+  fill: var(--ink-2);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 /* O número do pico chega quando as colunas assentam. */.colchart:not(.is-in) .colchart-peak {  opacity: 0;}.colchart.is-in .colchart-peak {  animation: fade 0.4s ease 0.3s backwards;}

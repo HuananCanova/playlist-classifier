@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { Link } from "react-router-dom";
 import { motion } from "motion/react";
 import { NEUTRAL, SERIES, pct, plural, useReveal } from "../charts/chartKit.js";
 import { CountUp, CountUpText, SPRING } from "../charts/motion.jsx";
@@ -15,6 +16,11 @@ import { CountUp, CountUpText, SPRING } from "../charts/motion.jsx";
  * `detailFor(row)` troca a porcentagem por outro texto curto (ex.: "em 4
  * playlists"), e `foot` substitui a nota de rodapé — `null` a esconde.
  * `shareOf` diz ao leitor de tela de onde é a porcentagem ("do acervo").
+ *
+ * `hrefFor(row)` devolve um destino para a linha (ou null): a linha inteira vira
+ * link, com cursor e uma seta que aparece no hover — só as linhas que levam a
+ * algum lugar dizem que são clicáveis. `thin` usa barras finas sobre um trilho
+ * apagado, para painéis em que a barra é apoio e não o assunto.
  */
 export default function DistributionBarChart({
   data,
@@ -27,6 +33,8 @@ export default function DistributionBarChart({
   detailFor = null,
   foot = undefined,
   shareOf = "da playlist",
+  hrefFor = null,
+  thin = false,
 }) {
   const [revealRef, mounted] = useReveal();
   const [hovered, setHovered] = useState(null);
@@ -51,26 +59,32 @@ export default function DistributionBarChart({
         <p className="muted panel-empty">Sem dados suficientes.</p>
       ) : (
         <ol
-          className={`bars${detailFor ? " bars-detail" : ""}${hovered != null ? " has-hover" : ""}${mounted ? " is-in" : ""}`}
+          className={`bars${detailFor ? " bars-detail" : ""}${thin ? " bars-thin" : ""}${hrefFor ? " bars-linkable" : ""}${hovered != null ? " has-hover" : ""}${mounted ? " is-in" : ""}`}
           onMouseLeave={() => setHovered(null)}
         >
           {rows.map((r, i) => {
             const color = r.isRest ? NEUTRAL : colorFor ? colorFor(r.label) : SERIES[0];
             const share = detailFor ? (r.isRest ? null : detailFor(r)) : total ? pct(r.count, total) : null;
+            const href = hrefFor && !r.isRest ? hrefFor(r) : null;
+            const label = `${r.label}: ${plural(r.count, unit[0], unit[1])}${share ? `, ${share}${detailFor ? "" : ` ${shareOf}`}` : ""}`;
             return (
               // `layout`: se o ranking mudar, as linhas deslizam para o novo lugar.
               <motion.li
                 layout="position"
                 transition={SPRING}
                 key={r.label}
-                className={`bar-row${hovered === i ? " is-hover" : ""}`}
+                className={`bar-row${hovered === i ? " is-hover" : ""}${href ? " is-link" : ""}`}
                 style={{ "--i": i }}
                 onMouseEnter={() => setHovered(i)}
-                tabIndex={0}
+                // Com link, o foco é dele (um ponto de parada por linha, não dois);
+                // o onFocus do React sobe do link até aqui.
+                tabIndex={href ? undefined : 0}
                 onFocus={() => setHovered(i)}
                 onBlur={() => setHovered(null)}
-                aria-label={`${r.label}: ${plural(r.count, unit[0], unit[1])}${share ? `, ${share}${detailFor ? "" : ` ${shareOf}`}` : ""}`}
+                aria-label={href ? undefined : label}
               >
+                {/* O link cobre a linha inteira por cima; o conteúdo continua no grid. */}
+                {href && <Link className="bar-hit" to={href} aria-label={`${label}. Abrir ${r.label}`} />}
                 <span className="bar-label" title={r.label}>
                   {r.label}
                 </span>
@@ -84,6 +98,11 @@ export default function DistributionBarChart({
                   {share && (
                     <span className="bar-share tabular">
                       <CountUpText text={share} start={mounted} />
+                    </span>
+                  )}
+                  {hrefFor && (
+                    <span className="bar-go" aria-hidden="true">
+                      {href ? "›" : ""}
                     </span>
                   )}
                 </span>

@@ -22,9 +22,16 @@ import math
 from collections import Counter, defaultdict
 from datetime import datetime
 
+from . import taxonomy
+
 TOP_ARTISTS = 12
 TOP_GENRES = 12
 TOP_TAGS = 18
+
+# Uma tag que a taxonomia não conhece herda o gênero que mais aparece junto
+# dela nas mesmas faixas, mas só se ele estiver em pelo menos esta fração delas
+# — abaixo disso a tag é mesmo de vários gêneros e fica sem pai.
+TAG_PARENT_MIN_SHARE = 0.5
 
 # Séries do gráfico do gosto ao longo do tempo. Cinco + "outros" = seis cores,
 # o teto validado da paleta em charts/chartKit.js.
@@ -198,6 +205,9 @@ def build_profile_stats(playlists: list[dict], digests: dict[str, dict]) -> dict
     genre_label: dict[str, str] = {}
     tag_counter: Counter = Counter()
     tag_label: dict[str, str] = {}
+    # Gêneros das faixas que carregam cada tag: o pai de reserva, para a tag
+    # que a taxonomia não resolve.
+    tag_genres: dict[str, Counter] = defaultdict(Counter)
     with_genre = 0
     decades: Counter = Counter()
     years: list[tuple[int, dict]] = []
@@ -218,6 +228,7 @@ def build_profile_stats(playlists: list[dict], digests: dict[str, dict]) -> dict
             key = tag.lower()
             tag_counter[key] += 1
             tag_label.setdefault(key, tag)
+            tag_genres[key].update(genres.keys())
 
         year = t.get("release_year")
         if year:
@@ -235,6 +246,33 @@ def build_profile_stats(playlists: list[dict], digests: dict[str, dict]) -> dict
     durations = [t.get("duration_ms") or 0 for t in unique]
 
     taste_keys = [key for key, _ in genre_counter.most_common(TASTE_SERIES)]
+
+    def tag_parent(key: str) -> str | None:
+        """O gênero amplo de uma tag fina, com a grafia dos rótulos de gênero.
+
+        A taxonomia decide primeiro: é o mesmo vocabulário que classificou os
+        gêneros das faixas, então "hard rock" cai em "rock" e "goa" em
+        "psytrance". Tag que ela não conhece herda o gênero dominante das
+        faixas em que aparece. É isso que deixa o frontend pintar a barra da
+        tag com a cor da linha do gênero pai.
+        """
+        node = taxonomy.resolve(key)
+        if node is not None:
+            return genre_label.get(node.genre.lower(), node.genre)
+        best = tag_genres[key].most_common(1)
+        if best and best[0][1] >= TAG_PARENT_MIN_SHARE * tag_counter[key]:
+            return genre_label.get(best[0][0], best[0][0])
+        return None
+
+    def tag_subgenre(key: str) -> str | None:
+        """O subgênero canônico da tag, se ela for um — o destino do clique na
+        barra (/subgenero/<nome>). "goa" vira o nome canônico dele; tag que é
+        só um gênero amplo ou que a taxonomia não conhece não tem página."""
+        node = taxonomy.resolve(key)
+        if node is None or node.subgenre is None:
+            return None
+        info = taxonomy.subgenre_info(node.subgenre)
+        return info.name if info else None
 
     # Os garimpos: o fundo do poço da popularidade, do mais obscuro ao menos.
     deep_cuts = sorted(
@@ -279,7 +317,7 @@ def build_profile_stats(playlists: list[dict], digests: dict[str, dict]) -> dict
             for key, count in genre_counter.most_common(TOP_GENRES)
         ],
         "top_tags": [
-            {"label": tag_label[key], "count": count}
+            {"label": tag_label[key], "count": count, "genre": tag_parent(key), "subgenre": tag_subgenre(key)}
             for key, count in tag_counter.most_common(TOP_TAGS)
         ],
         "decades": [{"decade": d, "count": decades[d]} for d in sorted(decades)],

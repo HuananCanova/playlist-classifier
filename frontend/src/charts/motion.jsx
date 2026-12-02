@@ -18,6 +18,45 @@ export const SPRING = { type: "spring", stiffness: 260, damping: 28, mass: 0.8 }
 // Troca de forma de um caminho — mola em `d` faria a curva passar do ponto.
 export const MORPH = { duration: 0.6, ease: EASE };
 
+/*
+ * Passagem de tela de espera para conteúdo, para usar dentro de um
+ * <AnimatePresence mode="wait" custom={{ quick, reduced }}>: a saída da espera
+ * termina antes de o conteúdo entrar, então os dois nunca se sobrepõem.
+ *
+ * `custom` chega às variantes na hora da saída (o filho que sai guarda as props
+ * antigas, então é por aqui que dá para mudar a saída de última hora):
+ *   quick    os dados chegaram na hora (cache): sai sem encenar nada
+ *   reduced  "reduzir movimento": só opacidade, sem escala nem desfoque
+ *
+ * HANDOFF_HOLD é a pausa com a espera completa na tela ("Pronto") antes de sair.
+ */
+export const HANDOFF_HOLD = 0.22;
+
+export const waitVariants = {
+  hidden: { opacity: 0 },
+  // filter explícito: a saída interpola de blur(0px), não de "none".
+  shown: { opacity: 1, filter: "blur(0px)", transition: { duration: 0.3, ease: EASE } },
+  exit: ({ quick = false, reduced = false } = {}) =>
+    quick
+      ? { opacity: 0, transition: { duration: 0 } }
+      : reduced
+        ? { opacity: 0, transition: { duration: 0.25, ease: EASE, delay: HANDOFF_HOLD } }
+        : {
+            opacity: 0,
+            scale: 0.96,
+            y: -6,
+            filter: "blur(4px)",
+            transition: { duration: 0.48, ease: EASE, delay: HANDOFF_HOLD },
+          },
+};
+
+// Mesma entrada do antigo .page-enter (index.css), agora encadeada à saída da espera.
+export const pageVariants = {
+  hidden: { opacity: 0, y: 10 },
+  shown: { opacity: 1, y: 0, transition: { duration: 0.55, ease: EASE } },
+  exit: { opacity: 0, transition: { duration: 0.2, ease: EASE } },
+};
+
 /** Transição que vira instantânea com "reduzir movimento". */
 export function useChartTransition(transition = SPRING) {
   return useReducedMotion() ? { duration: 0 } : transition;

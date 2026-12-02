@@ -1,6 +1,6 @@
 import React, { useId, useMemo, useState } from "react";
 import ChartTooltip from "./ChartTooltip.jsx";
-import { NEUTRAL, SERIES, niceMax, placeCallouts, smoothPath, useMergedRefs, useReveal, useWidth } from "./chartKit.js";
+import { NEUTRAL, SERIES, niceMax, placeCallouts, share, smoothPath, useMergedRefs, useReveal, useWidth } from "./chartKit.js";
 import { DrawPath, SPRING, TweenPath } from "./motion.jsx";
 import { motion } from "motion/react";
 
@@ -10,6 +10,37 @@ const PAD_TOP = 26;
 const AXIS_H = 34;
 const HOVER_RADIUS = 26;
 const OTHER = "outros";
+// O começo cortado: juntos, esses anos somam no máximo isto do total...
+const TRIM_TOTAL = 0.1;
+// ...e, em média, menos que esta fração da média dos anos que ficam.
+const TRIM_RATIO = 0.25;
+
+/**
+ * Onde começa a parte viva da história. Os primeiros anos de uma conta costumam
+ * ter um punhado de faixas (a playlist antiga, o teste), e esticá-los pela
+ * largura espreme num canto os anos em que o gosto realmente aconteceu.
+ *
+ * Olha o bloco inicial inteiro, não ano a ano: um pico solto num começo
+ * magro (87 faixas num ano, 5 no seguinte) não pode segurar o corte. Corta
+ * enquanto os anos cortados somarem até TRIM_TOTAL das faixas, e só se eles
+ * forem de fato magros perto do resto (TRIM_RATIO) — uma conta com atividade
+ * estável não perde nada. Só no começo: ano fraco no meio é dado, não ruído.
+ * Precisa tirar pelo menos dois anos e deixar pelo menos dois; senão, null.
+ */
+function activeStart(years) {
+  if (years.length < 4) return null;
+  const total = years.reduce((sum, y) => sum + y.tracks, 0);
+  let start = 0;
+  let prefix = 0;
+  while (start < years.length - 2 && prefix + years[start].tracks <= total * TRIM_TOTAL) {
+    prefix += years[start].tracks;
+    start += 1;
+  }
+  if (start < 2) return null;
+  const mean = (list) => list.reduce((sum, y) => sum + y.tracks, 0) / list.length;
+  if (mean(years.slice(0, start)) > TRIM_RATIO * mean(years.slice(start))) return null;
+  return { start, hidden: prefix, from: years[0].year, to: years[start].year };
+}
 
 /**
  * O gosto ano a ano, na mesma linguagem do caminho dos gêneros: uma linha por
@@ -25,10 +56,13 @@ const OTHER = "outros";
  * O backend já reparte cada faixa entre os gêneros que ela tem, então as
  * linhas de um ano somam o total da coluna.
  *
+ * Por padrão o gráfico começa no primeiro ano com atividade de verdade
+ * (`activeStart`); um botão ao lado da legenda mostra o histórico inteiro.
+ *
  * `genres`: rótulos na ordem das séries. `years`: [{ year, tracks, counts }],
  * com `counts` na mesma ordem e uma posição final para "outros".
  */
-export default function TasteTimeline({ genres, years }) {
+export default function TasteTimeline({ genres, years: allYears }) {
   const [wrapRef, width] = useWidth();
   const [revealRef, mounted] = useReveal();
   const plotRef = useMergedRefs(wrapRef, revealRef);
@@ -43,6 +77,12 @@ export default function TasteTimeline({ genres, years }) {
   const [pinned, setPinned] = useState(null);
   const [hoveredSeries, setHoveredSeries] = useState(null);
   const focus = pinned ?? hoveredSeries;
+  const [fullHistory, setFullHistory] = useState(false);
+  const trim = useMemo(() => activeStart(allYears), [allYears]);
+  const years = useMemo(
+    () => (trim && !fullHistory ? allYears.slice(trim.start) : allYears),
+    [allYears, trim, fullHistory],
+  );
 
   const series = useMemo(
     () =>
@@ -153,37 +193,57 @@ export default function TasteTimeline({ genres, years }) {
   const first = years[0].year;
   const last = years[n - 1].year;
   const hovered = hover != null ? years[hover] : null;
-  const mix =
-    hovered != null
-      ? shown
-          .map((s) => ({ ...s, v: s.values[hover] }))
-          .filter((s) => s.v > 0)
-          .sort((a, b) => b.v - a.v)
-      : [];
+  // Todos os gêneros do gráfico, mesmo os que zeraram no ano: a ausência
+  // também é leitura ("nesse ano, nada de metal").
+  const mix = hovered != null ? shown.map((s) => ({ ...s, v: s.values[hover] })).sort((a, b) => b.v - a.v) : [];
+  // O backend reparte a faixa entre os gêneros dela, então há frações.
+  const count = (v) => (v <= 0 ? "–" : v < 0.5 ? "<1" : Math.round(v).toLocaleString("pt-BR"));
   const svgH = baseline + AXIS_H;
 
   return (
     <>
-      <ul className="viz-legend" onMouseLeave={() => setHoveredSeries(null)}>
-        {shown.map((s) => (
-          <li key={s.label}>
-            <button
-              type="button"
-              className={`viz-legend-item${focus != null && focus !== s.i ? " is-dim" : ""}${pinned === s.i ? " is-pinned" : ""}`}
-              onMouseEnter={() => setHoveredSeries(s.i)}
-              onFocus={() => setHoveredSeries(s.i)}
-              onBlur={() => setHoveredSeries(null)}
-              onClick={() => setPinned((p) => (p === s.i ? null : s.i))}
-              aria-pressed={pinned === s.i}
-              title={pinned === s.i ? "Clique para soltar" : `Isolar ${s.label}`}
-            >
-              <span className="viz-swatch viz-swatch-dot" style={{ background: s.color, color: s.color }} aria-hidden="true" />
-              {s.label}
-              <span className="viz-legend-value">{Math.round(s.total).toLocaleString("pt-BR")}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      <div className="taste-head">
+        <ul className="viz-legend" onMouseLeave={() => setHoveredSeries(null)}>
+          {shown.map((s) => (
+            <li key={s.label}>
+              <button
+                type="button"
+                className={`viz-legend-item${focus != null && focus !== s.i ? " is-dim" : ""}${pinned === s.i ? " is-pinned" : ""}`}
+                onMouseEnter={() => setHoveredSeries(s.i)}
+                onFocus={() => setHoveredSeries(s.i)}
+                onBlur={() => setHoveredSeries(null)}
+                onClick={() => setPinned((p) => (p === s.i ? null : s.i))}
+                aria-pressed={pinned === s.i}
+                title={pinned === s.i ? "Clique para soltar" : `Isolar ${s.label}`}
+              >
+                <span className="viz-swatch viz-swatch-dot" style={{ background: s.color, color: s.color }} aria-hidden="true" />
+                {s.label}
+                <span className="viz-legend-value">{Math.round(s.total).toLocaleString("pt-BR")}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {trim && (
+          <button
+            type="button"
+            className={`taste-range${fullHistory ? " is-on" : ""}`}
+            aria-pressed={fullHistory}
+            onClick={() => {
+              setFullHistory((f) => !f);
+              setHover(null);
+            }}
+            title={fullHistory ? `Voltar a começar em ${trim.to}` : `Incluir ${trim.from}–${trim.to - 1}, anos com pouca atividade`}
+          >
+            <span className="taste-range-switch" aria-hidden="true" />
+            Histórico completo
+            <span className="taste-range-sub">
+              {fullHistory
+                ? `desde ${trim.from}`
+                : `+${Math.round(trim.hidden).toLocaleString("pt-BR")} ${Math.round(trim.hidden) === 1 ? "faixa" : "faixas"} antes de ${trim.to}`}
+            </span>
+          </button>
+        )}
+      </div>
 
       <div className="flow-wrap" ref={plotRef}>
         {model && (
@@ -377,13 +437,23 @@ export default function TasteTimeline({ genres, years }) {
                   <span className="viz-tooltip-title">
                     {hovered.tracks.toLocaleString("pt-BR")} {hovered.tracks === 1 ? "faixa entrou" : "faixas entraram"}
                   </span>
-                  {mix.length > 0 ? (
-                    <ul className="viz-tooltip-list">
+                  {hovered.tracks > 0 ? (
+                    <ul className="viz-tooltip-list flow-tip-list taste-tip-list">
+                      <li className="flow-tip-head" aria-hidden="true">
+                        <span />
+                        <span />
+                        <span>faixas</span>
+                        <span>do ano</span>
+                      </li>
                       {mix.map((s) => (
-                        <li key={s.label} className={focus === s.i ? "is-focus" : undefined}>
+                        <li
+                          key={s.label}
+                          className={`${focus === s.i ? "is-focus" : focus != null ? "is-dim" : ""}${s.v <= 0 ? " is-zero" : ""}`}
+                        >
                           <span className="viz-swatch" style={{ background: s.color }} aria-hidden="true" />
                           <span>{s.label}</span>
-                          <span className="viz-tooltip-num">{Math.round((s.v / hovered.tracks) * 100)}%</span>
+                          <span className="viz-tooltip-num">{count(s.v)}</span>
+                          <span className="viz-tooltip-num flow-tip-muted">{s.v > 0 ? share(s.v / hovered.tracks) : "–"}</span>
                         </li>
                       ))}
                     </ul>

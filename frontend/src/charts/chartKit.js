@@ -19,6 +19,91 @@ export const SERIES = ["#1ca850", "#9085e9", "#d95926", "#3987e5", "#c98500", "#
 // "Outros" e "sem tag" não são entidades: ficam num cinza violáceo neutro.
 export const NEUTRAL = "#535353";
 
+/*
+ * Distância de visão normal entre cada par de SERIES (ΔE OKLab ×100), medida
+ * com o validador de paleta (`--pairs all`). Abaixo de 15 o par é difícil de
+ * separar mesmo com visão de cores completa — e três pares ficam abaixo:
+ * violeta↔azul (9,8), laranja↔âmbar (10,6) e laranja↔rosa (11,6). Na ordem fixa
+ * esses pares nunca são vizinhos; com cor por entidade eles podem se encontrar,
+ * e é isto que `subgenreColors` usa para evitá-los. Mudou SERIES, meça de novo.
+ */
+const SERIES_DIST = [
+  [0, 29.4, 28.0, 26.4, 19.6, 32.9],
+  [29.4, 0, 27.0, 9.8, 27.5, 19.7],
+  [28.0, 27.0, 0, 31.8, 10.6, 11.6],
+  [26.4, 9.8, 31.8, 0, 30.7, 26.5],
+  [19.6, 27.5, 10.6, 30.7, 0, 19.3],
+  [32.9, 19.7, 11.6, 26.5, 19.3, 0],
+];
+const CLASH = 15;
+
+/** FNV-1a de 32 bits: o mesmo texto dá sempre o mesmo número, em qualquer navegador. */
+function hashLabel(text) {
+  let h = 0x811c9dc5;
+  for (const ch of text.trim().toLowerCase()) {
+    h ^= ch.codePointAt(0);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h;
+}
+
+/** A cor "de casa" de um subgênero: fixa, decidida só pelo nome. */
+export function subgenreHome(label) {
+  return hashLabel(label) % SERIES.length;
+}
+
+/** Todas as sequências de `k` índices distintos de 0..n-1, em ordem lexicográfica. */
+function arrangements(n, k, prefix = [], out = []) {
+  if (prefix.length === k) {
+    out.push(prefix);
+    return out;
+  }
+  for (let i = 0; i < n; i++) if (!prefix.includes(i)) arrangements(n, k, [...prefix, i], out);
+  return out;
+}
+
+/**
+ * Cor por subgênero, determinística: a cor segue a entidade, não a posição.
+ * Recebe os rótulos já em ordem de tamanho e devolve rótulo → cor. A mesma
+ * lista dá sempre as mesmas cores, e cada subgênero tem uma cor "de casa"
+ * (`subgenreHome`) que mantém sempre que ela não atrapalha um maior.
+ *
+ * Só os `limit` maiores ganham cor — o resto é o cinza de "outros", como no
+ * caminho, que desenha uma linha para cada um deles e junta o resto. Entre os
+ * que ganham cor, a escolha testa todas as combinações (6 cores para até 5
+ * rótulos são 720) e fica com a que, nesta ordem:
+ *
+ * 1. põe os pares próximos demais (ΔE < 15) entre os rótulos menores — com
+ *    esta paleta só quatro cores são distinguíveis entre si, então os quatro
+ *    maiores ficam sempre separados e um quinto inevitavelmente divide um par
+ *    próximo; aí quem distingue é o nome (legenda, rótulo na linha, nome na
+ *    barra), nunca só a cor;
+ * 2. deixa mais rótulos na cor de casa, contando mais os maiores;
+ * 3. empate: a primeira em ordem de paleta, para o resultado não depender de
+ *    nada além da lista.
+ */
+export function subgenreColors(labels, limit = 5) {
+  const top = [...new Set(labels)].slice(0, Math.min(limit, SERIES.length));
+  const k = top.length;
+  const homes = top.map(subgenreHome);
+  let best = null;
+  let bestScore = null;
+  for (const pick of arrangements(SERIES.length, k)) {
+    // Um par próximo pesa mais quanto maior for o menor dos dois rótulos.
+    let clash = 0;
+    for (let a = 0; a < k; a++)
+      for (let b = a + 1; b < k; b++) if (SERIES_DIST[pick[a]][pick[b]] < CLASH) clash += 2 ** (k - 1 - b);
+    let home = 0;
+    for (let a = 0; a < k; a++) if (pick[a] === homes[a]) home += k - a;
+    if (!best || clash < bestScore[0] || (clash === bestScore[0] && home > bestScore[1])) {
+      best = pick;
+      bestScore = [clash, home];
+    }
+  }
+  const map = new Map(top.map((label, a) => [label, SERIES[best[a]]]));
+  return (label) => map.get(label) ?? NEUTRAL;
+}
+
 export const SURFACE = "#181818";
 export const GRID = "rgba(255, 255, 255, 0.07)";
 export const INK = "#f2f2f2";
@@ -315,10 +400,32 @@ export function niceMax(v) {
   return (NICE_STEPS.find((s) => n <= s) ?? 10) * pow;
 }
 
+/**
+ * Uma fração (0–1) como porcentagem, com a regra de arredondamento de todo o
+ * app: uma casa abaixo de 10% (onde 3% e 3,4% são leituras diferentes),
+ * inteiro dali para cima. "5,0%" vira "5%".
+ */
+export function share(fraction) {
+  const v = fraction * 100;
+  if (!(v > 0)) return "0%";
+  if (v >= 10) return `${Math.round(v)}%`;
+  return `${v.toFixed(1).replace(".", ",").replace(/,0$/, "")}%`;
+}
+
 export function pct(part, whole) {
   if (!whole) return "0%";
-  const v = (part / whole) * 100;
-  return `${v < 10 && v > 0 ? v.toFixed(1).replace(".", ",") : Math.round(v)}%`;
+  return share(part / whole);
+}
+
+/**
+ * Faixas-equivalentes (a soma das parcelas do blend) para gente ler: uma casa
+ * decimal só quando ela existe — "3 faixas", "2,6 faixas", "1 faixa", "0,5 faixa".
+ */
+export function trackEquiv(v) {
+  const r = Math.round(v * 10) / 10;
+  const text = Number.isInteger(r) ? String(r) : r.toFixed(1).replace(".", ",");
+  // Em português o plural começa no 2: "1,5 faixa", "0,5 faixa".
+  return `${text} ${r < 2 ? "faixa" : "faixas"}`;
 }
 
 export function plural(n, one, many) {

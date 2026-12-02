@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { motion } from "motion/react";
 import SoundRibbon from "./SoundRibbon.jsx";
-import { prefersReducedMotion } from "../charts/chartKit.js";
+import { EASE } from "../charts/motion.jsx";
 
 // As etapas na ordem em que o backend trabalha. O backend não manda progresso,
 // então a etapa segue a barra estimada: `from` é o ponto da barra (0–100) em
@@ -28,26 +29,34 @@ const PHRASES = [
 
 const PHRASE_MS = 3200;
 const TICK_MS = 200;
-// Saída: a barra fecha em 100%, segura um instante e o bloco some.
-const FILL_MS = 380;
-const HOLD_MS = 220;
-const LEAVE_MS = 480;
+// A barra andando (um passo a cada tique) e a barra fechando em 100% no fim.
+const CREEP = { duration: 0.25, ease: "easeOut" };
+const CLOSE = { duration: 0.38, ease: EASE };
 // Se a análise chegar antes disso (veio do cache), não há o que encenar.
 const INSTANT_MS = 450;
 
 /**
  * Tela de espera da análise. `done` vira true quando os dados chegaram; o
- * loader completa a barra, faz a saída e só então chama `onExited`, para a
- * página trocar de conteúdo sem corte seco.
+ * loader fecha a barra em 100%, mostra "Pronto" e, quando a barra termina de
+ * fechar, chama `onFinished(quick)`. A saída em si é da página, com
+ * `waitVariants` (charts/motion.jsx) num AnimatePresence — `quick` diz que os
+ * dados vieram na hora e a saída deve ser seca.
  */
-export default function AnalysisLoader({ done = false, onExited }) {
+export default function AnalysisLoader({ done = false, onFinished }) {
   const [phrase, setPhrase] = useState(0);
   const [progress, setProgress] = useState(6);
-  const [phase, setPhase] = useState("loading"); // loading → finishing → leaving
+  const [finished, setFinished] = useState(false);
   const started = useRef(Date.now());
   const rootRef = useRef(null);
-  const exitedRef = useRef(onExited);
-  exitedRef.current = onExited;
+  const reported = useRef(false);
+  const finishedRef = useRef(onFinished);
+  finishedRef.current = onFinished;
+
+  const report = (quick) => {
+    if (reported.current) return;
+    reported.current = true;
+    finishedRef.current?.(quick);
+  };
 
   // Centraliza na viewport, não no espaço que sobra: mede quanto da tela fica
   // acima do loader (navbar, link de voltar) e devolve o mesmo embaixo.
@@ -64,13 +73,13 @@ export default function AnalysisLoader({ done = false, onExited }) {
   }, []);
 
   useEffect(() => {
-    if (phase !== "loading") return;
+    if (finished) return;
     const id = setInterval(() => setPhrase((p) => (p + 1) % PHRASES.length), PHRASE_MS);
     return () => clearInterval(id);
-  }, [phase]);
+  }, [finished]);
 
   useEffect(() => {
-    if (phase !== "loading") return;
+    if (finished) return;
     const id = setInterval(() => {
       const elapsed = (Date.now() - started.current) / 1000;
       // Aproximação assintótica — rápida no começo, nunca chega a 100%.
@@ -78,36 +87,23 @@ export default function AnalysisLoader({ done = false, onExited }) {
       setProgress(Math.min(94, 100 * (1 - Math.exp(-elapsed / 6))));
     }, TICK_MS);
     return () => clearInterval(id);
-  }, [phase]);
+  }, [finished]);
 
   useEffect(() => {
-    if (!done || phase !== "loading") return;
+    if (!done || finished) return;
     if (Date.now() - started.current < INSTANT_MS) {
-      exitedRef.current?.();
+      report(true);
       return;
     }
-    const reduced = prefersReducedMotion();
     setProgress(100);
-    setPhase("finishing");
-    const timers = [
-      setTimeout(() => setPhase("leaving"), reduced ? 120 : FILL_MS + HOLD_MS),
-      setTimeout(() => exitedRef.current?.(), reduced ? 320 : FILL_MS + HOLD_MS + LEAVE_MS),
-    ];
-    return () => timers.forEach(clearTimeout);
-    // phase fica fora de propósito: mudar para "finishing" não pode cancelar os timers.
+    setFinished(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [done]);
-
-  const finished = phase !== "loading";
   const stepIndex = finished ? STEPS.length - 1 : STEPS.findLastIndex((s) => progress >= s.from);
   const stepLabel = finished ? "Pronto" : STEPS[stepIndex].label;
 
   return (
-    <div
-      ref={rootRef}
-      className={`analysis-loader${phase === "leaving" ? " is-leaving" : ""}${finished ? " is-finished" : ""}`}
-      style={{ "--leave-ms": `${LEAVE_MS}ms` }}
-    >
+    <div ref={rootRef} className={`analysis-loader${finished ? " is-finished" : ""}`}>
       <div className="loader-stage">
         <SoundRibbon
           className="loader-ribbon"
@@ -136,7 +132,15 @@ export default function AnalysisLoader({ done = false, onExited }) {
           aria-valuetext={`${stepLabel} — ${Math.round(progress)}%`}
           aria-label="Progresso da análise"
         >
-          <div className="progress-fill" style={{ width: `${progress}%` }} />
+          {/* A barra fechando é o gatilho da saída: só quando ela chega a 100%
+              a página começa a trocar de tela. */}
+          <motion.div
+            className="progress-fill"
+            initial={false}
+            animate={{ width: `${progress}%` }}
+            transition={finished ? CLOSE : CREEP}
+            onAnimationComplete={() => finished && report(false)}
+          />
           {/* Marcas onde cada etapa começa. */}
           {STEPS.slice(1).map((s) => (
             <span

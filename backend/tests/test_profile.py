@@ -145,7 +145,8 @@ def test_decadas_tags_finas_e_medias_opcionais():
     assert stats["decades"] == [{"decade": 1970, "count": 1}, {"decade": 1980, "count": 1}]
     # "rock" é gênero amplo, então não se repete como tag fina;
     # a caixa diferente de "Post-Punk" não divide a contagem.
-    assert stats["top_tags"] == [{"label": "post-punk", "count": 2}]
+    # O pai vem da taxonomia, mesmo sem "punk" entre os gêneros do acervo.
+    assert stats["top_tags"] == [{"label": "post-punk", "count": 2, "genre": "punk", "subgenre": "post-punk"}]
     lib = stats["library"]
     assert lib["avg_bpm"] == 120.0 and lib["bpm_known"] == 1
     assert lib["popularity_known"] == 2
@@ -165,7 +166,42 @@ def test_tag_fina_que_e_genero_de_outro_artista_nao_se_repete():
     }
     stats = build_profile_stats([_pl("a", "A", 2)], digests)
 
-    assert stats["top_tags"] == [{"label": "dream pop", "count": 2}]
+    assert stats["top_tags"] == [{"label": "dream pop", "count": 2, "genre": "pop", "subgenre": "dream pop"}]
+
+
+def test_tag_fina_herda_o_genero_pai_com_a_grafia_do_quadro_de_generos():
+    digests = {
+        "a": {
+            "tracks": [
+                # A taxonomia resolve "hard rock" e "goa"; o pai sai com a
+                # grafia dos rótulos de gênero, para casar com a linha do gosto.
+                _t("1", ["A"], ["Rock"], ["hard rock"]),
+                _t("2", ["B"], ["psytrance"], ["goa", "xyzzy"]),
+                # "xyzzy" a taxonomia não conhece: herda o gênero dominante das
+                # faixas em que aparece (psytrance em 2 de 3).
+                _t("3", ["C"], ["psytrance"], ["xyzzy"]),
+                _t("4", ["D"], ["metal"], ["xyzzy"]),
+                # "qqq" se divide em três gêneros, um terço cada.
+                _t("5", ["E"], ["metal"], ["qqq"]),
+                _t("6", ["F"], ["rock"], ["qqq"]),
+                _t("7", ["G"], ["pop"], ["qqq"]),
+            ]
+        }
+    }
+    tags = {t["label"]: t for t in build_profile_stats([_pl("a", "A", 7)], digests)["top_tags"]}
+    parents = {label: t["genre"] for label, t in tags.items()}
+
+    assert parents["hard rock"] == "Rock"
+    assert parents["goa"] == "psytrance"
+    assert parents["xyzzy"] == "psytrance"
+    # Um terço para cada gênero: tag de vários gêneros, sem pai.
+    assert parents["qqq"] is None
+
+    # O destino do clique: o subgênero canônico ("goa" é apelido de "goa
+    # trance"); tag fora da taxonomia não tem página.
+    assert tags["goa"]["subgenre"] == "goa trance"
+    assert tags["hard rock"]["subgenre"] == "hard rock"
+    assert tags["xyzzy"]["subgenre"] is None
 
 
 def test_diversidade_efetiva():
