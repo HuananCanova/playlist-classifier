@@ -35,9 +35,12 @@ export default function PlaylistDetail() {
   const [error, setError] = useState(null);
   const [selectedSub, setSelectedSub] = useState(null);
   const [chatAvailable, setChatAvailable] = useState(false);
+  // O loader segue na tela depois que os dados chegam, até terminar a saída.
+  const [revealed, setRevealed] = useState(false);
 
   useEffect(() => {
     setAnalysis(null);
+    setRevealed(false);
     setError(null);
     setSelectedSub(null);
     api
@@ -106,11 +109,11 @@ export default function PlaylistDetail() {
     );
   }
 
-  if (!analysis) {
+  if (!analysis || !revealed) {
     return (
       <div className="container">
         <BackLink to="/playlists" />
-        <AnalysisLoader />
+        <AnalysisLoader key={id} done={!!analysis} onExited={() => setRevealed(true)} />
       </div>
     );
   }
