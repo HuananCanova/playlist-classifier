@@ -1242,6 +1242,39 @@ svg:focus-visible {
   stroke-width: 1;
 }
 
+/* Guias por faixa: mais apagadas que a grade comum, porque são muitas. */
+.flow-grid-tracks line {
+  stroke: rgba(255, 255, 255, 0.03);
+}
+
+/* Nós das faixas sobre a curva: entram depois que as linhas terminam de correr. */
+.flow-nodes {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.6s ease 1s;
+}
+
+.flow-plot.is-in .flow-nodes {
+  opacity: 1;
+}
+
+.flow-node-set {
+  opacity: 0.75;
+  transition: opacity 0.25s ease;
+}
+
+.flow-node-set circle {
+  stroke: var(--surface);
+}
+
+.flow-node-set.is-focus {
+  opacity: 1;
+}
+
+.flow-node-set.is-dim {
+  opacity: 0.12;
+}
+
 /* Entrada (quando o painel entra na tela): as linhas se desenham da esquerda
    para a direita, como a playlist tocando — isso é o DrawPath, em motion.jsx.
    Os preenchimentos sobem do chão numa mola e os rótulos chegam por último. O
@@ -1442,6 +1475,69 @@ svg:focus-visible {
 .viz-tooltip-list li.is-focus {
   color: var(--ink);
   font-weight: 600;
+}
+
+/* Tooltip do caminho: a divisão da faixa (com barrinha) e a altura do trecho. */
+.viz-tooltip:has(.flow-tip-list) {
+  max-width: 290px;
+}
+
+.flow-tip-index {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.viz-tooltip-list.flow-tip-list li {
+  grid-template-columns: 10px 1fr auto auto;
+  column-gap: 10px;
+  transition: opacity 0.2s ease;
+}
+
+.viz-tooltip-list.flow-tip-list li.is-dim {
+  opacity: 0.4;
+}
+
+.flow-tip-head {
+  font-size: 10.5px !important;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted) !important;
+}
+
+.flow-tip-head span:nth-child(n + 3) {
+  text-align: right;
+}
+
+.flow-tip-label {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.flow-tip-bar {
+  display: block;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+}
+
+.flow-tip-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.flow-tip-muted {
+  color: var(--muted);
+  text-align: right;
+}
+
+.flow-tip-foot {
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--muted);
 }
 
 /* ── Barras de distribuição ─────────────────────────────────────────── */
@@ -2176,24 +2272,89 @@ tbody tr:hover {
 /* ── Carregamento da análise ────────────────────────────────────────── */
 
 .analysis-loader {
+  /* --loader-offset é medido no JS: o espaço da tela acima do loader. Repetir
+     esse espaço embaixo põe o centro do bloco no centro da viewport. */
+  --loader-offset: 140px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: max(480px, calc(100dvh - 2 * var(--loader-offset)));
+  text-align: center;
+  transition: opacity var(--leave-ms, 0.48s) var(--ease-out), transform var(--leave-ms, 0.48s) var(--ease-out),
+    filter var(--leave-ms, 0.48s) var(--ease-out);
+}
+
+/* Uma coluna estreita e centrada: malha, etapa, barra e textos dividem o
+   mesmo eixo vertical. */
+.loader-stage {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 18px;
-  padding: 24px 0 80px;
-  text-align: center;
+  gap: 14px;
+  width: min(620px, 100%);
+}
+
+.analysis-loader.is-leaving {
+  opacity: 0;
+  transform: scale(0.96) translateY(-6px);
+  filter: blur(4px);
+  pointer-events: none;
 }
 
 .loader-ribbon {
-  width: min(620px, 100%);
+  display: block;
+  width: 100%;
   height: 220px;
+  margin-bottom: 4px;
   mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent),
     linear-gradient(to bottom, #000 60%, transparent);
   mask-composite: intersect;
   -webkit-mask-composite: source-in;
 }
 
+.loader-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-height: 46px;
+}
+
+.loader-step-count {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.loader-step-label {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  animation: step-in 0.42s var(--ease-out) both;
+}
+
+.is-finished .loader-step-label {
+  color: var(--green-soft);
+}
+
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
 .progress-track {
+  position: relative;
   width: min(380px, 100%);
   height: 4px;
   border-radius: 999px;
@@ -2209,20 +2370,50 @@ tbody tr:hover {
   transition: width 0.25s ease-out;
 }
 
+.is-finished .progress-fill {
+  transition: width 0.38s var(--ease-out);
+}
+
+/* Divisões entre etapas: um corte escuro na trilha que some quando a barra passa. */
+.progress-tick {
+  position: absolute;
+  top: 0;
+  width: 2px;
+  height: 100%;
+  margin-left: -1px;
+  background: var(--void);
+  opacity: 0.9;
+  transition: opacity 0.3s ease;
+}
+
+.progress-tick.is-passed {
+  opacity: 0.35;
+}
+
 .loader-phrase {
-  margin: 4px 0 0;
-  min-height: 24px;
-  font-size: 16px;
-  font-weight: 500;
-  color: var(--ink);
+  margin: 2px 0 0;
+  min-height: 21px;
+  font-size: 14px;
   animation: rise 0.45s var(--ease-out) both;
 }
 
 .loader-hint {
   margin: 0;
   max-width: 44ch;
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.5;
+  color: var(--faint);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .analysis-loader.is-leaving {
+    transform: none;
+    filter: none;
+  }
+  .loader-step-label,
+  .loader-phrase {
+    animation: none;
+  }
 }
 
 /* ── Player da página da faixa ──────────────────────────────────────── */

@@ -14,8 +14,9 @@ import GenreFlow, { FLOW_SERIES_LIMIT } from "../charts/GenreFlow.jsx";
 import { NEUTRAL, SERIES, pct } from "../charts/chartKit.js";
 import { CountUpText } from "../charts/motion.jsx";
 
-// Fora do componente: o GenreFlow memoriza o desenho por esta referência.
+// Fora do componente: o GenreFlow memoriza o desenho por estas referências.
 const leanOf = (t) => (t.subgenre_lean ? [t.subgenre_lean] : []);
+const blendOf = (t) => t.subgenre_blend ?? [];
 
 function Stat({ value, label }) {
   return (
@@ -34,9 +35,12 @@ export default function PlaylistDetail() {
   const [error, setError] = useState(null);
   const [selectedSub, setSelectedSub] = useState(null);
   const [chatAvailable, setChatAvailable] = useState(false);
+  // O loader segue na tela depois que os dados chegam, até terminar a saída.
+  const [revealed, setRevealed] = useState(false);
 
   useEffect(() => {
     setAnalysis(null);
+    setRevealed(false);
     setError(null);
     setSelectedSub(null);
     api
@@ -69,19 +73,30 @@ export default function PlaylistDetail() {
     return (label) => inFlow.get(label) ?? NEUTRAL;
   }, [analysis]);
 
-  // O caminho dos subgêneros usa as mesmas faixas-por-rótulo que o blend: conta
-  // direto o subgenre_lean, para as cinco séries e o "outros" baterem com ele.
-  const subFlowDistribution = useMemo(() => {
+  // Uma métrica só para o caminho dos subgêneros e as barras: faixas-equivalentes,
+  // a soma das fatias do blend de cada faixa (uma faixa 70/30 vale 0,7 + 0,3).
+  // Antes a curva contava 1 faixa inteira para o subgenre_lean e as barras
+  // somavam fatias, e a mesma legenda mostrava porcentagens diferentes.
+  // Análises antigas não têm blend: aí as duas caem juntas para a contagem por
+  // subgenre_lean (subgenre_distribution), que também bate entre si.
+  const subDistribution = useMemo(() => {
     if (!analysis) return [];
-    const counts = new Map();
-    analysis.tracks.forEach((t) => {
-      if (t.subgenre_lean) counts.set(t.subgenre_lean, (counts.get(t.subgenre_lean) ?? 0) + 1);
-    });
-    return (analysis.subgenre_bars ?? [])
-      .map((b) => ({ label: b.label, count: counts.get(b.label) ?? 0 }))
-      .filter((g) => g.count > 0)
-      .sort((a, b) => b.count - a.count);
+    const bars = analysis.subgenre_bars ?? [];
+    if (bars.length) {
+      return bars
+        .map((b) => ({ label: b.label, count: b.confident + b.unsure }))
+        .filter((g) => g.count > 0)
+        .sort((a, b) => b.count - a.count);
+    }
+    return analysis.subgenre_distribution ?? [];
   }, [analysis]);
+
+  // A cor segue o subgênero, na mesma ordem das barras: as cinco maiores têm
+  // cor própria (as cinco linhas do caminho), o resto é o cinza de "outros".
+  const subColorFor = useMemo(() => {
+    const inFlow = new Map(subDistribution.slice(0, FLOW_SERIES_LIMIT).map((g, i) => [g.label, SERIES[i]]));
+    return (label) => inFlow.get(label) ?? NEUTRAL;
+  }, [subDistribution]);
 
   if (error) {
     return (
@@ -94,11 +109,11 @@ export default function PlaylistDetail() {
     );
   }
 
-  if (!analysis) {
+  if (!analysis || !revealed) {
     return (
       <div className="container">
         <BackLink to="/playlists" />
-        <AnalysisLoader />
+        <AnalysisLoader key={id} done={!!analysis} onExited={() => setRevealed(true)} />
       </div>
     );
   }
@@ -175,11 +190,19 @@ export default function PlaylistDetail() {
         {showSubFlow && (
           <GenreFlow
             tracks={tracks}
-            genreDistribution={subFlowDistribution}
+            genreDistribution={subDistribution}
             trackCount={playlist.track_count}
             labelsOf={leanOf}
+            sharesOf={hasBlend ? blendOf : null}
+            colorFor={subColorFor}
+            trackMarkers
+            noun="subgênero"
             title="O caminho dos subgêneros"
-            subtitle="Da primeira à última faixa, na ordem da playlist. A altura de cada linha é a parcela daquele subgênero naquele trecho. Passe o mouse para ver faixa a faixa; clique na legenda para isolar um subgênero."
+            subtitle={
+              hasBlend
+                ? "Da primeira à última faixa, na ordem da playlist. Cada faixa divide uma unidade entre os subgêneros que a evidência aponta; a altura de cada linha é a parcela média daquele subgênero no trecho. A porcentagem da legenda é a mesma das barras abaixo: a soma das parcelas sobre o total de faixas. Cada ponto sobre uma linha é uma faixa que tem aquele subgênero. Passe o mouse para ver faixa a faixa; clique na legenda para isolar um subgênero."
+                : "Da primeira à última faixa, na ordem da playlist. Cada faixa conta inteira para o subgênero mais provável; a altura de cada linha é a parcela daquele subgênero no trecho. Cada ponto sobre uma linha é uma faixa que tem aquele subgênero. Passe o mouse para ver faixa a faixa; clique na legenda para isolar um subgênero."
+            }
           />
         )}
 
@@ -200,6 +223,7 @@ export default function PlaylistDetail() {
               total={playlist.track_count}
               onSelect={hasBlend ? setSelectedSub : null}
               selected={selectedSub}
+              colorFor={showSubFlow ? subColorFor : null}
             />
           )}
         </div>

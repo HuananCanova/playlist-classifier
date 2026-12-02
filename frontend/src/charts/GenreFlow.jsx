@@ -34,21 +34,40 @@ const defaultLabelsOf = (t) => t.genres;
  * uma faixa de techno com uma tag rara a mais continua sendo techno, e dar
  * uma fatia a "outros" por isso inflava o cinza até dominar o desenho.
  * Faixas sem gênero valem zero para todas as linhas.
+ *
+ * Com `sharesOf` (faixa → [{ label, share }], somando 1), a faixa já traz a
+ * própria divisão — é o blend de subgêneros — e cada linha recebe a fatia
+ * dela; as fatias de rótulos fora do topo vão para "outros". Assim a curva
+ * mede o mesmo que as barras de subgênero: faixas-equivalentes.
+ *
+ * `colorFor` (rótulo → cor) deixa a página ditar as cores, para a mesma
+ * entidade ter a mesma cor aqui e nos outros gráficos.
  */
-export function buildFlow(tracks, genreDistribution, labelsOf = defaultLabelsOf) {
+export function buildFlow(tracks, genreDistribution, labelsOf = defaultLabelsOf, sharesOf = null, colorFor = null) {
   const top = genreDistribution.slice(0, MAX_SERIES).map((g) => g.label);
-  const topSet = new Set(top);
+  const topIndex = new Map(top.map((label, s) => [label, s]));
 
   const raw = top.map(() => new Array(tracks.length).fill(0));
   const other = new Array(tracks.length).fill(0);
   let hasOther = false;
 
   tracks.forEach((t, i) => {
+    if (sharesOf) {
+      sharesOf(t).forEach(({ label, share }) => {
+        if (!(share > 0)) return;
+        if (topIndex.has(label)) raw[topIndex.get(label)][i] += share;
+        else {
+          other[i] += share;
+          hasOther = true;
+        }
+      });
+      return;
+    }
     const labels = labelsOf(t);
-    const matched = labels.filter((g) => topSet.has(g));
+    const matched = labels.filter((g) => topIndex.has(g));
     if (matched.length) {
       matched.forEach((g) => {
-        raw[top.indexOf(g)][i] = 1 / matched.length;
+        raw[topIndex.get(g)][i] = 1 / matched.length;
       });
     } else if (labels.length) {
       other[i] = 1;
@@ -56,7 +75,7 @@ export function buildFlow(tracks, genreDistribution, labelsOf = defaultLabelsOf)
     }
   });
 
-  const series = top.map((label, s) => ({ label, color: SERIES[s], raw: raw[s] }));
+  const series = top.map((label, s) => ({ label, color: colorFor?.(label) ?? SERIES[s], raw: raw[s] }));
   if (hasOther) series.push({ label: OTHER, color: NEUTRAL, raw: other });
 
   // Janela proporcional ao tamanho: numa playlist de 300 faixas, 1 faixa de
@@ -64,7 +83,9 @@ export function buildFlow(tracks, genreDistribution, labelsOf = defaultLabelsOf)
   const sigma = Math.min(8, Math.max(1, tracks.length / 16));
   series.forEach((s) => {
     s.values = gaussianSmooth(s.raw, sigma);
-    s.total = genreDistribution.find((g) => g.label === s.label)?.count ?? null;
+    // Com o blend, "outros" também é uma soma de fatias e ganha a sua parcela.
+    const fromDistribution = genreDistribution.find((g) => g.label === s.label)?.count;
+    s.total = fromDistribution ?? (sharesOf ? s.raw.reduce((a, b) => a + b, 0) : null);
   });
 
   return series;
@@ -80,6 +101,11 @@ export default function GenreFlow({
   genreDistribution,
   trackCount,
   labelsOf = defaultLabelsOf,
+  sharesOf = null,
+  colorFor = null,
+  // Nós sobre a curva na posição de cada faixa e guias verticais por faixa.
+  trackMarkers = false,
+  noun = "gênero",
   title = "O caminho dos gêneros",
   subtitle = "Da primeira à última faixa, na ordem da playlist. A altura de cada linha é a parcela daquele gênero naquele trecho. Passe o mouse para ver faixa a faixa; clique na legenda para isolar um gênero.",
 }) {
@@ -96,7 +122,10 @@ export default function GenreFlow({
   const [pinned, setPinned] = useState(null);
   const focus = pinned ?? hoveredSeries;
 
-  const series = useMemo(() => buildFlow(tracks, genreDistribution, labelsOf), [tracks, genreDistribution, labelsOf]);
+  const series = useMemo(
+    () => buildFlow(tracks, genreDistribution, labelsOf, sharesOf, colorFor),
+    [tracks, genreDistribution, labelsOf, sharesOf, colorFor],
+  );
   const n = tracks.length;
   const compact = width < 560;
   const plotH = compact ? 190 : 260;
@@ -118,18 +147,46 @@ export default function GenreFlow({
     });
 
     const gridY = [0.25, 0.5, 0.75, 1].map((f) => yAt(ceil * f));
-    const columns = Math.min(n - 1, compact ? 6 : 12);
-    const gridX = Array.from({ length: columns - 1 }, (_, c) => PAD_X + ((c + 1) / columns) * plotW);
+    const spacing = n <= 1 ? plotW : plotW / (n - 1);
+    let gridX;
+    let nodeR = 0;
+    if (trackMarkers) {
+      // Uma guia por faixa; numa playlist longa as guias encostariam umas nas
+      // outras e virariam uma mancha, então ficam a cada `step` faixas (>= 6px).
+      const step = Math.max(1, Math.ceil(6 / spacing));
+      gridX = [];
+      for (let i = 0; i < n; i += step) gridX.push(xAt(i));
+      if ((n - 1) % step) gridX.push(xAt(n - 1));
+      // O nó acompanha o espaço entre faixas: visível numa lista curta, sem
+      // virar um rosário grosso numa de trezentas.
+      nodeR = Math.min(3.25, Math.max(1.25, spacing * 0.3));
+    } else {
+      const columns = Math.min(n - 1, compact ? 6 : 12);
+      gridX = Array.from({ length: columns - 1 }, (_, c) => PAD_X + ((c + 1) / columns) * plotW);
+    }
 
     // Em tela estreita os rótulos se atropelam; ali a legenda basta.
     const callouts = compact
       ? []
       : placeCallouts(series, lines, { left: PAD_X + 4, right: PAD_X + plotW - 4, top: 2, bottom: baseline - 4 });
 
-    return { lines, gridY, gridX, callouts };
+    return { lines, gridY, gridX, callouts, nodeR };
     // xAt depende só de width e n, que já estão na lista.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [series, width, n, plotH, baseline, compact]);
+  }, [series, width, n, plotH, baseline, compact, trackMarkers]);
+
+  // Os nós de cada linha: um por faixa que tem uma fatia daquele rótulo, no x
+  // exato da faixa e sobre a curva. Memorizados como elementos para o React
+  // não comparar centenas de círculos a cada movimento do mouse.
+  const nodeSets = useMemo(() => {
+    if (!trackMarkers || !model) return null;
+    const stroke = model.nodeR >= 2 ? 1 : 0;
+    return series.map((s, k) =>
+      model.lines[k].pts.flatMap(([x, y], i) =>
+        s.raw[i] > 0 ? [<circle key={i} cx={x} cy={y} r={model.nodeR} strokeWidth={stroke} />] : [],
+      ),
+    );
+  }, [trackMarkers, model, series]);
 
   // A faixa tocando agora, se for desta playlist: ganha uma marca que pulsa com o som.
   const nowIndex = nowTrack ? tracks.findIndex((t) => t.track_id === nowTrack.track_id) : -1;
@@ -187,13 +244,17 @@ export default function GenreFlow({
     setPointer({ x: xAt(i), y: PAD_TOP + plotH * 0.3 });
   }
 
+  // A distribuição no ponto: a da própria faixa (o que ela é) e a do trecho
+  // (a altura suavizada da curva ali), para o número bater com o desenho.
   const mix =
     hoverIndex != null
       ? series
-          .map((s, k) => ({ ...s, k, v: s.values[hoverIndex] }))
-          .filter((s) => s.v > 0.02)
-          .sort((a, b) => b.v - a.v)
+          .map((s, k) => ({ ...s, k, own: s.raw[hoverIndex], v: s.values[hoverIndex] }))
+          .filter((s) => s.own > 0 || s.v > 0.02)
+          .sort((a, b) => b.own - a.own || b.v - a.v)
       : [];
+  const hoveredHasLabel = mix.some((s) => s.own > 0);
+  const percent = (v) => `${Math.round(v * 100)}%`;
 
   const quarters = [0, 1, 2, 3].map((q) => {
     const from = Math.floor((q * n) / 4);
@@ -210,7 +271,7 @@ export default function GenreFlow({
         <p className="panel-sub">{subtitle}</p>
       </header>
 
-      <ul className="viz-legend" aria-label="Gêneros no gráfico" onMouseLeave={() => setHoveredSeries(null)}>
+      <ul className="viz-legend" aria-label={`${noun[0].toUpperCase()}${noun.slice(1)}s no gráfico`} onMouseLeave={() => setHoveredSeries(null)}>
         {series.map((s, k) => (
           <li key={s.label}>
             <button
@@ -265,7 +326,7 @@ export default function GenreFlow({
               </defs>
 
               <rect className="flow-bg" x={PAD_X} y={PAD_TOP - 14} width={plotW} height={plotH + 14} rx={12} />
-              <g className="flow-grid" aria-hidden="true">
+              <g className={`flow-grid${trackMarkers ? " flow-grid-tracks" : ""}`} aria-hidden="true">
                 {model.gridY.map((y) => (
                   <line key={`y${y}`} x1={PAD_X} x2={PAD_X + plotW} y1={y} y2={y} />
                 ))}
@@ -311,6 +372,16 @@ export default function GenreFlow({
                   />
                 ))}
               </g>
+
+              {nodeSets && (
+                <g className="flow-nodes" aria-hidden="true">
+                  {order.map((k) => (
+                    <g key={series[k].label} className={`flow-node-set${state(k)}`} fill={series[k].color}>
+                      {nodeSets[k]}
+                    </g>
+                  ))}
+                </g>
+              )}
 
               {nowIndex >= 0 && (
                 <g className="flow-now" aria-hidden="true">
@@ -398,22 +469,42 @@ export default function GenreFlow({
               {hovered && (
                 <>
                   <span className="viz-tooltip-kicker">
-                    Faixa {hoverIndex + 1} de {n}
+                    <strong className="flow-tip-index">Faixa {hoverIndex + 1}</strong> de {n}
                   </span>
                   <span className="viz-tooltip-title">{hovered.name}</span>
                   <span className="viz-tooltip-sub">{hovered.artists.join(", ")}</span>
                   {mix.length > 0 ? (
-                    <ul className="viz-tooltip-list">
-                      {mix.map((s) => (
-                        <li key={s.label} className={focus === s.k ? "is-focus" : undefined}>
-                          <span className="viz-swatch" style={{ background: s.color }} aria-hidden="true" />
-                          <span>{s.label}</span>
-                          <span className="viz-tooltip-num">{Math.round(s.v * 100)}%</span>
+                    <>
+                      <ul className="viz-tooltip-list flow-tip-list">
+                        <li className="flow-tip-head" aria-hidden="true">
+                          <span />
+                          <span>{hoveredHasLabel ? "" : `Faixa sem ${noun}`}</span>
+                          <span>faixa</span>
+                          <span>trecho</span>
                         </li>
-                      ))}
-                    </ul>
+                        {mix.map((s) => (
+                          <li
+                            key={s.label}
+                            className={focus === s.k ? "is-focus" : focus != null ? "is-dim" : undefined}
+                          >
+                            <span className="viz-swatch" style={{ background: s.color }} aria-hidden="true" />
+                            <span className="flow-tip-label">
+                              {s.label}
+                              <span className="flow-tip-bar" aria-hidden="true">
+                                <span style={{ width: `${s.own * 100}%`, background: s.color }} />
+                              </span>
+                            </span>
+                            <span className="viz-tooltip-num">{s.own > 0 ? percent(s.own) : "–"}</span>
+                            <span className="viz-tooltip-num flow-tip-muted">{percent(s.v)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      <span className="flow-tip-foot">
+                        faixa: a divisão desta música · trecho: a altura da curva aqui
+                      </span>
+                    </>
                   ) : (
-                    <span className="viz-tooltip-sub">Trecho sem gênero identificado</span>
+                    <span className="viz-tooltip-sub">Trecho sem {noun} identificado</span>
                   )}
                 </>
               )}

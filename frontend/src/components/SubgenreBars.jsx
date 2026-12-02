@@ -15,13 +15,14 @@ function oneDecimal(v) {
  *
  * `bars`: [{ label, confident, unsure }] em faixas-equivalentes. Sem
  * `onSelect`, a barra só mostra (análises antigas não têm blend para filtrar).
+ * `colorFor` (rótulo → cor) vem da página quando o caminho dos subgêneros está
+ * na tela, para cada subgênero ter a mesma cor nos dois; sem ele, tudo verde.
  */
-export default function SubgenreBars({ bars, total, onSelect = null, selected = null }) {
+export default function SubgenreBars({ bars, total, onSelect = null, selected = null, colorFor = null }) {
   const [revealRef, mounted] = useReveal();
   const rows = bars.slice(0, LIMIT);
   const max = Math.max(...rows.map((r) => r.confident + r.unsure), 0.01);
   const hasUnsure = rows.some((r) => r.unsure > 0);
-  const color = SERIES[0];
 
   return (
     <section className="panel" ref={revealRef}>
@@ -29,12 +30,14 @@ export default function SubgenreBars({ bars, total, onSelect = null, selected = 
         <h3>Subgêneros</h3>
         <p className="panel-sub">
           Cada faixa divide uma unidade entre os subgêneros que a evidência aponta.
+          {colorFor && " Mesmas cores e porcentagens do caminho acima."}
           {onSelect && " Clique numa barra para ver as faixas."}
         </p>
       </header>
 
       <ol className={`bars subbars${mounted ? " is-in" : ""}`}>
         {rows.map((r, i) => {
+          const color = colorFor ? colorFor(r.label) : SERIES[0];
           const value = r.confident + r.unsure;
           const isSelected = selected === r.label;
           const share = pct(value, total);
