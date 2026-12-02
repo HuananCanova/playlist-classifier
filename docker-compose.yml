@@ -1,7 +1,11 @@
-# Sobe o app inteiro com um comando. Útil por si só, e ainda contorna um
-# problema real do ambiente de desenvolvimento aqui: o projeto mora numa pasta
-# do OneDrive, onde o observador de arquivos do uvicorn perde alterações e passa
-# a servir código velho.
+# Sobe o app inteiro com um comando, em modo de desenvolvimento:
+#
+#   docker compose up --watch
+#
+# O Compose Watch sincroniza o código editado para dentro dos containers:
+# o backend roda o uvicorn com --reload e o frontend roda o servidor do Vite
+# com HMR, então as mudanças aparecem sem reconstruir nada. Mudar
+# requirements.txt ou package.json reconstrói a imagem sozinho.
 
 services:
   backend:
@@ -12,6 +16,7 @@ services:
       # mas o navegador continua falando com ele por 127.0.0.1:5173 — é esse
       # valor que o CORS e o redirect do OAuth precisam enxergar.
       FRONTEND_URL: http://127.0.0.1:5173
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "app"]
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
@@ -25,17 +30,50 @@ services:
       # Bloqueio do Spotify: recriar o container não pode esquecer que ele existe.
       - state:/srv/.state
     restart: unless-stopped
+    develop:
+      watch:
+        - action: sync
+          path: ./backend/app
+          target: /srv/app
+          ignore:
+            - __pycache__/
+        - action: sync
+          path: ./backend/scripts
+          target: /srv/scripts
+        - action: sync
+          path: ./backend/evals
+          target: /srv/evals
+        - action: sync
+          path: ./backend/tests
+          target: /srv/tests
+        - action: rebuild
+          path: ./backend/requirements.txt
 
   frontend:
     build:
       context: ./frontend
-      args:
-        VITE_API_URL: http://127.0.0.1:8000
+      # Servidor do Vite com HMR. Para a versão de produção (nginx + bundle),
+      # apague esta linha e mude a porta para "127.0.0.1:5173:80".
+      target: dev
+    environment:
+      VITE_API_URL: http://127.0.0.1:8000
     ports:
-      - "127.0.0.1:5173:80"
+      - "127.0.0.1:5173:5173"
     depends_on:
       - backend
     restart: unless-stopped
+    develop:
+      watch:
+        - action: sync
+          path: ./frontend
+          target: /srv
+          ignore:
+            - node_modules/
+            - dist/
+        - action: rebuild
+          path: ./frontend/package.json
+        - action: rebuild
+          path: ./frontend/package-lock.json
 
 volumes:
   chroma:
