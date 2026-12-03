@@ -3,6 +3,7 @@ import { useSearchParams, Navigate } from "react-router-dom";
 import { api } from "../api.js";
 import { useAuth } from "../AuthContext.jsx";
 import SoundRibbon from "../components/SoundRibbon.jsx";
+import { BrandHero } from "../components/brand/BrandMark.jsx";
 
 const LOGIN_ERRORS = {
   access_denied: "Você recusou o acesso no Spotify. Entre de novo e autorize para continuar.",
@@ -20,6 +21,7 @@ export default function Login() {
   return (
     <div className="landing">
       <div className="landing-copy">
+        <BrandHero size={112} />
         <h1 className="landing-title">Do que suas playlists são feitas</h1>
         <p className="landing-lead">
           Conecte o Spotify e veja cada playlist desmontada em gêneros, subgêneros e

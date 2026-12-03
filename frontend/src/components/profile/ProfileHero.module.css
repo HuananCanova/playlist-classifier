@@ -1,0 +1,42 @@
+/* ── Perfil: o retrato do gosto ─────────────────────────────────────── */
+
+.avatar {
+  border-radius: 50%;
+}
+
+.avatarEmpty {
+  display: grid;
+  place-items: center;
+  font-size: 72px;
+  font-weight: 700;
+  color: var(--green-soft);
+}
+
+/* O retrato em uma frase. É o maior bloco de texto do app de propósito: é a
+   única peça que tenta dizer o conjunto, e os gráficos abaixo detalham. */
+.signature {
+  margin: 4px 0 0;
+  max-width: 54ch;
+  font-size: clamp(16px, 1.9vw, 21px);
+  line-height: 1.5;
+  letter-spacing: -0.01em;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+
+/* O grifo é do gosto, não da cor de série: o texto continua com cor de texto,
+   e o verde só sublinha. */
+.signature b {
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: rgba(30, 215, 96, 0.5);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+.since {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--faint);
+}

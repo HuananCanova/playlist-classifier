@@ -10,6 +10,8 @@ import {
   gaussianSmooth,
   pct,
   placeCallouts,
+  CALLOUT_CHAR_W,
+  CALLOUT_KEY,
   share,
   smoothPath,
   trackEquiv,
@@ -174,7 +176,13 @@ export default function GenreFlow({
     // Em tela estreita os rótulos se atropelam; ali a legenda basta.
     const callouts = compact
       ? []
-      : placeCallouts(series, lines, { left: PAD_X + 4, right: PAD_X + plotW - 4, top: 2, bottom: baseline - 4 });
+      : placeCallouts(series, lines, {
+          left: PAD_X + 4,
+          right: PAD_X + plotW - 4,
+          top: 2,
+          bottom: baseline - 4,
+          keyWidth: CALLOUT_KEY.width,
+        });
 
     return { lines, gridY, gridX, callouts, nodeR };
     // xAt depende só de width e n, que já estão na lista.
@@ -397,15 +405,35 @@ export default function GenreFlow({
               )}
 
               <g className="flow-callouts" aria-hidden="true">
-                {model.callouts.map((c) => (
-                  <g key={series[c.k].label} className={`flow-callout${state(c.k)}`}>
-                    <line x1={c.sx} y1={c.sy} x2={c.ex} y2={c.ey} stroke={series[c.k].color} className="flow-leader" />
-                    <circle cx={c.x} cy={c.y} r={4} fill={series[c.k].color} className="flow-callout-dot" />
-                    <text x={c.lx} y={c.ly} textAnchor="middle" dominantBaseline="central" className="flow-callout-text">
-                      {series[c.k].label}
-                    </text>
-                  </g>
-                ))}
+                {model.callouts.map((c) => {
+                  // A marca de cor vai antes do nome, dentro da caixa que o
+                  // placeCallouts reservou: quando duas curvas se cruzam perto
+                  // do pico, o rótulo diz de qual delas é sem depender do fio.
+                  const label = series[c.k].label;
+                  const start = c.lx - (label.length * CALLOUT_CHAR_W + CALLOUT_KEY.width) / 2;
+                  return (
+                    <g key={label} className={`flow-callout${state(c.k)}`}>
+                      <line x1={c.sx} y1={c.sy} x2={c.ex} y2={c.ey} stroke={series[c.k].color} className="flow-leader" />
+                      <circle cx={c.x} cy={c.y} r={4} fill={series[c.k].color} className="flow-callout-dot" />
+                      <circle
+                        cx={start + CALLOUT_KEY.r}
+                        cy={c.ly}
+                        r={CALLOUT_KEY.r}
+                        fill={series[c.k].color}
+                        className="flow-callout-dot"
+                      />
+                      <text
+                        x={start + CALLOUT_KEY.width}
+                        y={c.ly}
+                        textAnchor="start"
+                        dominantBaseline="central"
+                        className="flow-callout-text"
+                      >
+                        {label}
+                      </text>
+                    </g>
+                  );
+                })}
               </g>
 
               {hoverIndex != null && (

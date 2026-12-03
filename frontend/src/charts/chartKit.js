@@ -269,6 +269,11 @@ const CALLOUT_OFFSETS = [
   [0, 50],
 ];
 const CALLOUT_H = 18;
+// Largura estimada de um caractere do rótulo (12,5px) — a mesma conta serve
+// para reservar a caixa e para desenhar a marca de cor na ponta dela.
+export const CALLOUT_CHAR_W = 7;
+// Marca de cor dentro do rótulo: raio do ponto e o espaço que ele ocupa.
+export const CALLOUT_KEY = { r: 3.5, width: 12 };
 
 /**
  * Rótulos com fio para gráficos de linhas. Para cada série, procura o ponto em
@@ -279,9 +284,11 @@ const CALLOUT_H = 18;
  *
  * `series[k].label` dá o texto; `lines[k].pts` são os pontos [x, y] em pixels,
  * igualmente espaçados em x. Devolve, por rótulo posto: o ponto (x, y), o
- * centro do texto (lx, ly) e as pontas do fio (sx, sy → ex, ey).
+ * centro do rótulo (lx, ly), a largura reservada (w) e as pontas do fio
+ * (sx, sy → ex, ey). `keyWidth` reserva espaço extra no rótulo para uma
+ * marca de cor antes do nome (ver `CALLOUT_KEY`).
  */
-export function placeCallouts(series, lines, { left, right, top, bottom, reserved = [] }) {
+export function placeCallouts(series, lines, { left, right, top, bottom, reserved = [], keyWidth = 0 }) {
   const boxes = [...reserved];
   const out = [];
   const n = lines[0]?.pts.length ?? 0;
@@ -321,7 +328,7 @@ export function placeCallouts(series, lines, { left, right, top, bottom, reserve
     }
     candidates.sort((a, b) => b.sep - a.sep || a.y - b.y);
 
-    const w = s.label.length * 7 + 8;
+    const w = s.label.length * CALLOUT_CHAR_W + 8 + keyWidth;
     for (const c of candidates.slice(0, 14)) {
       const [x, y] = own[c.i];
       const dot = { x0: x - 5, x1: x + 5, y0: y - 5, y1: y + 5 };
@@ -347,6 +354,7 @@ export function placeCallouts(series, lines, { left, right, top, bottom, reserve
         y,
         lx: spot.lx,
         ly: spot.ly,
+        w,
         sx: x + ((ex - x) / len) * 6,
         sy: y + ((ey - y) / len) * 6,
         ex,
@@ -408,6 +416,8 @@ export function niceMax(v) {
 export function share(fraction) {
   const v = fraction * 100;
   if (!(v > 0)) return "0%";
+  // Abaixo do que uma casa decimal mostra: existe, mas não chega a 0,1%.
+  if (v < 0.05) return "<0,1%";
   if (v >= 10) return `${Math.round(v)}%`;
   return `${v.toFixed(1).replace(".", ",").replace(/,0$/, "")}%`;
 }
@@ -422,6 +432,8 @@ export function pct(part, whole) {
  * decimal só quando ela existe — "3 faixas", "2,6 faixas", "1 faixa", "0,5 faixa".
  */
 export function trackEquiv(v) {
+  // Uma parcela que arredondaria para "0 faixa" existe: diz que é menos de 0,1.
+  if (v > 0 && v < 0.05) return "<0,1 faixa";
   const r = Math.round(v * 10) / 10;
   const text = Number.isInteger(r) ? String(r) : r.toFixed(1).replace(".", ",");
   // Em português o plural começa no 2: "1,5 faixa", "0,5 faixa".

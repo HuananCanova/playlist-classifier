@@ -1,0 +1,13 @@
+.hero {
+  display: block;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+/* Um contorno da cor do fundo separa cada onda da de trás sem somar cores
+   (com mix-blend-mode: screen as sobreposições viravam um branco leitoso). */
+.wave {
+  stroke: #0a0a0a;
+  stroke-width: 1.5;
+  stroke-opacity: 0.55;
+}

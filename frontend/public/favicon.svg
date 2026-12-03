@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Favicon: o anel e duas ondas (verde e violeta de SERIES em chartKit.js).
+       Disco escuro atrás para o anel ler também numa aba clara. -->
+  <circle cx="32" cy="32" r="31" fill="#0f0f12"/>
+  <circle cx="32" cy="32" r="24.5" fill="none" stroke="#1ed760" stroke-width="6"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="4.5">
+    <path d="M14 37C17 31 20 31 22 34C24 26 26 18 28.5 18C31 18 32.5 30 35 38" stroke="#1ed760"/>
+    <path d="M16 41C20 35 24 35 28 40S35 44 38 37C40 31 42 26 44 26C46.5 26 47 34 50 38" stroke="#9085e9"/>
+  </g>
+</svg>

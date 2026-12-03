@@ -1,0 +1,24 @@
+/* A nota "a mais antiga": um link com o mesmo ponto do gráfico na frente. */
+.oldestLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.25);
+  text-underline-offset: 3px;
+  transition: color 0.15s ease, text-decoration-color 0.15s ease;
+}
+
+.oldestLink:hover,
+.oldestLink:focus-visible {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+}
+
+.oldestDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Ícone de app: o espiral de anéis e as três ondas (verde, violeta, âmbar
+       de SERIES em chartKit.js) num quadrado arredondado escuro. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2a30"/>
+      <stop offset="1" stop-color="#141417"/>
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="9" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="512" height="512" rx="114" fill="url(#bg)"/>
+  <rect x="1.5" y="1.5" width="509" height="509" rx="112.5" fill="none" stroke="#ffffff" stroke-opacity="0.08" stroke-width="3"/>
+
+  <!-- Anéis: dois arcos abertos com as falhas em lados opostos sugerem o espiral. -->
+  <g fill="none" stroke="#1ed760" stroke-linecap="round" filter="url(#glow)">
+    <circle cx="256" cy="256" r="182" stroke-width="24" pathLength="100" stroke-dasharray="84 16" transform="rotate(-20 256 256)"/>
+    <circle cx="256" cy="256" r="146" stroke-width="15" pathLength="100" stroke-dasharray="76 24" transform="rotate(150 256 256)"/>
+  </g>
+
+  <!-- As ondas do favicon (grade de 64), ampliadas para dentro dos anéis. -->
+  <g transform="translate(256 262) scale(4.6) translate(-32 -32)" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.6">
+    <path d="M14 37C17 31 20 31 22 34C24 26 26 18 28.5 18C31 18 32.5 30 35 38" stroke="#1ed760"/>
+    <path d="M16 41C20 35 24 35 28 40S35 44 38 37C40 31 42 26 44 26C46.5 26 47 34 50 38" stroke="#9085e9"/>
+    <path d="M33 41C36 36 39 33 42 35S47 40 50 36" stroke="#c98500"/>
+  </g>
+</svg>

@@ -1561,13 +1561,6 @@ svg:focus-visible {
   opacity: 0.45;
 }
 
-/* Título com o "i" da nota de método ao lado. */
-.panel-title-tip {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .info-tip {
   position: relative;
   display: inline-flex;
@@ -1872,7 +1865,8 @@ svg:focus-visible {
   font-size: 12.5px;
 }
 
-/* Barras de subgênero: a parte incerta é o mesmo tom, mais claro. */
+/* Barras de subgênero. A parte incerta (tom claro + contorno) vem inline de
+   SubgenreBars.jsx, que tem a cor do subgênero. */
 .subbar-hit {
   grid-column: 2 / 4;
   display: grid;
@@ -1906,10 +1900,6 @@ button.subbar-hit {
   display: block;
   height: 100%;
   transition: width var(--dur-base) var(--ease-out);
-}
-
-.subbar-unsure {
-  opacity: 0.35;
 }
 
 .subbar-row {
@@ -1998,7 +1988,8 @@ button.subbar-hit {
 }
 
 .bpm-zone-label {
-  fill: var(--faint);
+  /* --muted, não --faint: os nomes das zonas são leitura, não decoração. */
+  fill: var(--muted);
   font-size: 11.5px;
   transition: fill var(--dur-fast) ease;
 }
@@ -3653,159 +3644,8 @@ body:has(.nowplaying) .chat-drawer {
   color: var(--green-soft);
 }
 
-.profile-avatar {
-  border-radius: 50%;
-}
-
-.profile-avatar-empty {
-  display: grid;
-  place-items: center;
-  font-size: 72px;
-  font-weight: 700;
-  color: var(--green-soft);
-}
-
-/* O retrato em uma frase. É o maior bloco de texto do app de propósito: é a
-   única peça que tenta dizer o conjunto, e os gráficos abaixo detalham. */
-.profile-signature {
-  margin: 4px 0 0;
-  max-width: 54ch;
-  font-size: clamp(16px, 1.9vw, 21px);
-  line-height: 1.5;
-  letter-spacing: -0.01em;
-  color: var(--ink-2);
-  text-wrap: pretty;
-}
-
-/* O grifo é do gosto, não da cor de série: o texto continua com cor de texto,
-   e o verde só sublinha. */
-.profile-signature b {
-  font-weight: 600;
-  color: var(--ink);
-  text-decoration: underline;
-  text-decoration-color: rgba(30, 215, 96, 0.5);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 4px;
-}
-
-.profile-since {
-  margin: 12px 0 0;
-  font-size: 13px;
-  color: var(--faint);
-}
-
 .profile-coverage {
   margin: 0 0 20px;
-}
-
-.skeleton-stat {
-  display: block;
-  width: 64px;
-  height: 26px;
-  margin-bottom: 6px;
-}
-
-/* As facetas: um cartão por eixo do gosto. */
-
-.facet-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
-  gap: 14px;
-  margin-bottom: 22px;
-}
-
-.facet {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-  overflow: hidden;
-  padding: 17px 20px;
-  border-radius: var(--r-item);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  box-shadow: var(--ring-top);
-  transition: border-color 0.2s ease;
-}
-
-.facet:hover {
-  border-color: var(--line-strong);
-}
-
-.facet[title] {
-  cursor: help;
-}
-
-/* A cor do gênero, do mesmo jeito que na legenda dos gráficos: o cartão e a
-   barra do mesmo gênero se reconhecem. */
-.facet-swatch {
-  display: inline-block;
-  margin-right: 9px;
-  vertical-align: 0.08em;
-}
-
-.facet-kicker {
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--faint);
-}
-
-.facet-value {
-  /* Empurra a escala e a leitura para o pé do cartão: numa fileira de alturas
-     desiguais, o vão fica no meio e não vira um buraco embaixo do número. */
-  margin-bottom: auto;
-  font-size: 23px;
-  font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: -0.02em;
-  color: var(--ink);
-  text-wrap: balance;
-  overflow-wrap: anywhere;
-}
-
-.facet-sub {
-  font-size: 12.5px;
-  line-height: 1.45;
-  color: var(--muted);
-}
-
-/* Onde você cai numa escala com dois extremos — não é uma fração de um teto,
-   é uma posição, então o desenho é um ponto sobre o trilho, não um enchimento. */
-.spectrum {
-  display: block;
-  margin: 9px 0 3px;
-}
-
-.spectrum-track {
-  position: relative;
-  display: block;
-  height: 4px;
-  border-radius: 999px;
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.07), rgba(30, 215, 96, 0.4));
-}
-
-.spectrum-dot {
-  position: absolute;
-  top: 50%;
-  width: 10px;
-  height: 10px;
-  margin-left: -5px;
-  border-radius: 50%;
-  background: var(--green);
-  transform: translateY(-50%);
-  /* Anel da cor do cartão: o ponto se destaca do trilho sem ganhar contorno. */
-  box-shadow: 0 0 0 2px var(--surface);
-}
-
-.spectrum-ends {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 6px;
-  font-size: 11px;
-  color: var(--faint);
 }
 
 .section-head {
@@ -3881,31 +3721,6 @@ body:has(.nowplaying) .chat-drawer {
 
 .colchart-tip-marker {
   color: var(--ink-2);
-}
-
-/* A nota "a mais antiga": um link com o mesmo ponto do gráfico na frente. */
-.oldest-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--ink-2);
-  text-decoration: underline;
-  text-decoration-color: rgba(255, 255, 255, 0.25);
-  text-underline-offset: 3px;
-  transition: color 0.15s ease, text-decoration-color 0.15s ease;
-}
-
-.oldest-link:hover,
-.oldest-link:focus-visible {
-  color: var(--ink);
-  text-decoration-color: currentColor;
-}
-
-.oldest-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
 }
 
 /* Como seu gosto mudou: usa as peças do caminho dos gêneros (.flow-*) e
@@ -3984,94 +3799,6 @@ button.viz-legend-item {
     transition: opacity 0.15s ease;
     transform: none !important;
   }
-}
-
-/* Tabela de playlists */
-
-.pl-table-scroll {
-  margin: 0 -8px;
-  overflow-x: auto;
-}
-
-.pl-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13.5px;
-}
-
-.pl-table th {
-  padding: 0 8px 10px;
-  text-align: left;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--muted);
-  white-space: nowrap;
-  border-bottom: 1px solid var(--line);
-}
-
-.pl-table th button {
-  padding: 0;
-  border: none;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.pl-table th button:hover,
-.pl-table th[aria-sort="ascending"] button,
-.pl-table th[aria-sort="descending"] button {
-  color: var(--ink);
-}
-
-.pl-table td {
-  padding: 8px;
-  color: var(--ink-2);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
-  white-space: nowrap;
-}
-
-.pl-table tbody tr:hover td {
-  background: rgba(255, 255, 255, 0.035);
-}
-
-.pl-table .num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.pl-cell-name {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  max-width: 34ch;
-  color: var(--ink);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.pl-cell-name span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.pl-cell-name:hover span {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.pl-cell-name img,
-.pl-art-empty {
-  width: 36px;
-  height: 36px;
-  flex-shrink: 0;
-  border-radius: 6px;
-  object-fit: cover;
-  background: var(--raised);
-}
-
-.pl-genre {
-  color: var(--muted);
 }
 
 /* Garimpos */

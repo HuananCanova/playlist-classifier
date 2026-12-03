@@ -1,0 +1,7 @@
+/* Bloco de espera do número grande, no hero e nas facetas. */
+.stat {
+  display: block;
+  width: 64px;
+  height: 26px;
+  margin-bottom: 6px;
+}

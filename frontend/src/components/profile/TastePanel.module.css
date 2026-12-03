@@ -1,0 +1,6 @@
+/* Título com o "i" da nota de método ao lado. */
+.titleTip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

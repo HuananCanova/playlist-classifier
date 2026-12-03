@@ -1,6 +1,17 @@
 import React, { useMemo } from "react";
 import { Link } from "react-router-dom";
-import { pct, subgenreColors, trackEquiv, useReveal } from "../charts/chartKit.js";
+import { pct, subgenreColors, trackEquiv, useReveal, withAlpha } from "../charts/chartKit.js";
+
+/*
+ * A parte incerta: o mesmo tom, mais claro, com um contorno fino na cor cheia.
+ * Só a transparência sumia no cartão escuro numa barra larga (rock brasileiro
+ * quase todo incerto virava uma mancha cinza); o contorno mantém a forma da
+ * barra e a cor do subgênero legíveis.
+ */
+function unsureStyle(color) {
+  if (!color?.startsWith("#")) return { background: color, opacity: 0.5 };
+  return { background: withAlpha(color, 0.42), boxShadow: `inset 0 0 0 1px ${withAlpha(color, 0.9)}` };
+}
 
 const LIMIT = 12;
 
@@ -72,7 +83,7 @@ export default function SubgenreBars({
                   <span className="subbar-part" style={{ width: `${value ? (r.confident / value) * 100 : 0}%`, background: color }} />
                   <span
                     className="subbar-part subbar-unsure"
-                    style={{ width: `${value ? (r.unsure / value) * 100 : 0}%`, background: color }}
+                    style={{ width: `${value ? (r.unsure / value) * 100 : 0}%`, ...unsureStyle(color) }}
                   />
                 </span>
               </span>
@@ -108,7 +119,7 @@ export default function SubgenreBars({
       </ol>
 
       <p className="panel-foot muted">
-        {hasUnsure && "Parte clara = incerta, de faixas em que a evidência não bastou. "}
+        {hasUnsure && "Parte clara e contornada = incerta, de faixas em que a evidência não bastou. "}
         Porcentagens sobre as {total} faixas; ao lado, a soma das parcelas em faixas.
       </p>
     </section>
